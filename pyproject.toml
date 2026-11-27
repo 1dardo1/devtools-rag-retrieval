@@ -7,10 +7,12 @@ readme = "README.md"
 # without a contracts release first. Retrieval ADR 0002.
 requires-python = ">=3.14"
 license = { file = "LICENSE" }
-# None yet: declare what you import, and nothing imports anything. The contracts
-# package arrives in its own pull request; Qdrant, Redis, embedding and LLM
-# clients arrive with the phases that write their adapters. Retrieval ADR 0002.
-dependencies = []
+# The event contract, and nothing else yet: declare what you import. Qdrant,
+# Redis, embedding and LLM clients arrive with the phases that write their
+# adapters. Retrieval ADR 0002.
+dependencies = [
+    "devtools-rag-contracts",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -20,6 +22,13 @@ build-backend = "hatchling.build"
 # would be `src/devtools_rag_retrieval`, and the import root is `rag_retrieval`.
 [tool.hatch.build.targets.wheel]
 packages = ["src/rag_retrieval"]
+
+# Pinned by tag, as contracts ADR 0008 asks services to pin: a branch moves, and
+# a commit cannot be read. Never `v0.2.0`: it ships no `py.typed`, so
+# `mypy --strict` refuses the import. Moving to a newer release is a pull
+# request that changes this tag and reads the lockfile diff.
+[tool.uv.sources]
+devtools-rag-contracts = { git = "https://github.com/1dardo1/devtools-rag-contracts", tag = "v0.3.0" }
 
 [dependency-groups]
 # The same four tools, at the same floors, as the other two repositories.
