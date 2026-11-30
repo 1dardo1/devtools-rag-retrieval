@@ -1,0 +1,122 @@
+[project]
+name = "devtools-rag-retrieval"
+version = "0.1.0"
+description = "Retrieval and answering service for a RAG system over developer documentation."
+readme = "README.md"
+# `rag_contracts` declares `>=3.14`, so this service cannot run anything older
+# without a contracts release first. Retrieval ADR 0002.
+requires-python = ">=3.14"
+license = { file = "LICENSE" }
+# None yet: declare what you import, and nothing imports anything. The contracts
+# package arrives in its own pull request; Qdrant, Redis, embedding and LLM
+# clients arrive with the phases that write their adapters. Retrieval ADR 0002.
+dependencies = []
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+# Not optional: hatchling looks for `src/<normalised distribution name>`, which
+# would be `src/devtools_rag_retrieval`, and the import root is `rag_retrieval`.
+[tool.hatch.build.targets.wheel]
+packages = ["src/rag_retrieval"]
+
+[dependency-groups]
+# The same four tools, at the same floors, as the other two repositories.
+# `coverage`, not `pytest-cov`: `coverage run -m pytest` needs no wrapper.
+# Ingestion ADR 0024.
+dev = [
+    "coverage>=7.16.1",
+    "mypy>=2.3.1",
+    "pytest>=8.4.2",
+    "ruff>=0.16.5",
+]
+
+# Retrieval ADR 0002 records where this toolchain differs from the ingestion
+# service's; everything not named there follows ingestion's ADRs 0002 to 0006,
+# 0008 and 0024.
+
+[tool.ruff]
+target-version = "py314"
+
+# Ingestion ADR 0006: twenty-three rule families, chosen individually. The same
+# list in all three repositories, so one standard holds across them.
+[tool.ruff.lint]
+select = [
+    "A",    # flake8-builtins — shadowed builtins
+    "ARG",  # flake8-unused-arguments
+    "B",    # flake8-bugbear — real defects, not style
+    "C4",   # flake8-comprehensions
+    "D",    # pydocstyle — docstrings
+    "DTZ",  # flake8-datetimez — no naive datetimes
+    "E",    # pycodestyle errors
+    "EM",   # flake8-errmsg
+    "F",    # Pyflakes
+    "G",    # flake8-logging-format
+    "I",    # isort
+    "LOG",  # flake8-logging
+    "N",    # pep8-naming
+    "PT",   # flake8-pytest-style
+    "PTH",  # flake8-use-pathlib
+    "RUF",  # Ruff-specific
+    "S",    # flake8-bandit — security
+    "SIM",  # flake8-simplify
+    "T20",  # flake8-print — a stray print is a data escape
+    "TID",  # flake8-tidy-imports — bans relative imports
+    "TRY",  # tryceratops
+    "UP",   # pyupgrade
+    "W",    # pycodestyle warnings
+]
+
+# D105: a magic method's contract is defined by Python, not by this codebase.
+# Ingestion also ignores D107 and, in tests, ARG001/ARG002; those were argued
+# from its domain exceptions and its Protocol fakes, and this repository has
+# neither yet. The pull request that adds the first one adds the exemption.
+# Retrieval ADR 0002.
+ignore = ["D105"]
+
+# Not optional: without it `D` selects two mutually exclusive pairs
+# (D203/D211 and D212/D213) and `ruff` silences one of each with a warning.
+[tool.ruff.lint.pydocstyle]
+convention = "pep257"
+
+[tool.ruff.lint.per-file-ignores]
+# S101: `assert` is pytest's mechanism.
+# D: a test's name is already its sentence.
+"tests/**" = ["S101", "D"]
+
+# Ingestion ADR 0005: strict, over src and tests, with the gaps closed.
+[tool.mypy]
+python_version = "3.14"
+strict = true
+files = ["src", "tests"]
+mypy_path = "src"
+warn_unreachable = true
+enable_error_code = [
+    "ignore-without-code",
+    "possibly-undefined",
+    "redundant-expr",
+    "truthy-bool",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# A typo in a marker name is an error rather than a silently unfiltered test.
+# No `integration` marker yet: the first test that starts a container declares
+# it. Retrieval ADR 0002.
+addopts = "--strict-markers"
+
+# Ingestion ADR 0024, with no integration half yet: the whole suite runs on any
+# machine, so a local report is the same number CI enforces.
+[tool.coverage.run]
+source = ["rag_retrieval"]
+# Lines alone call an `if` covered when only one of its outcomes ever ran.
+branch = true
+
+[tool.coverage.report]
+# What the suite reached on the day it was set, rounded down: over a package
+# with no statements, 100. It only moves up; lowering it is a decision made in
+# a pull request that says why, never a `pragma`. Retrieval ADR 0002.
+fail_under = 100
+show_missing = true
+skip_covered = true

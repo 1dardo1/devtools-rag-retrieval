@@ -1,0 +1,102 @@
+# 2. The toolchain is ingestion's, and only the differences are recorded
+
+- **Status:** Accepted
+- **Last revised:** 2026-11-27
+
+## Context
+
+This repository had no toolchain. `docs/proposals/toolchain-scaffold.md`
+planned one, and Carlos approved its third, fourth and fifth pull requests on
+2026-11-27: the four development dependencies, the CI workflow, and the pinned
+contracts dependency. This record holds the proposal's decisions 1 to 4 and 6.
+
+Ingestion's `CLAUDE.md` and contracts' `CLAUDE.md` both say the toolchain follows
+ingestion's unless an ADR says otherwise. Contracts ADR 0006 is the precedent: it
+names only the differences.
+
+## Options considered
+
+- **Choose the tools afresh.** Rejected: two repositories under two linters are
+  two standards, and the gap shows up as a review comment in one and not the
+  other.
+- **Copy ingestion's toolchain whole**, PostgreSQL, Alembic, FastAPI, Docker and
+  the integration marker included. Rejected: this repository has none of what
+  those serve, and a dependency nothing imports is a liability.
+- **Lock whatever `uv lock` resolves.** Rejected: on 2026-11-27 it resolved
+  `ruff` 0.17.6 and `pytest` 9.2.0, so retrieval would have checked code under
+  rules the other two repositories do not apply.
+- **Ingestion's toolchain, minus what has nothing to serve, at its locked
+  versions.** Chosen.
+
+## Decision
+
+Everything not named below follows ingestion ADRs 0002 to 0006, 0008 and 0024:
+Python 3.14, `uv`, hatchling, the same 23 `ruff` rule families, `mypy --strict`
+over `src` and `tests`, `pytest` with `--strict-markers`, and `coverage run -m
+pytest` with branches measured.
+
+### Versions
+
+The development group is `coverage`, `mypy`, `pytest` and `ruff`, and nothing
+else, with ingestion's floors. `uv.lock` fixes them at the versions ingestion
+locks: `ruff` 0.16.5, `mypy` 2.3.1, `pytest` 9.1.1, `coverage` 7.16.1, and the
+same versions for their transitive dependencies. One exception: `ast-serialize`,
+which `mypy` pulls in, is 0.13.1 here and in contracts but 0.8.0 in ingestion.
+`uv` itself is pinned to 0.12.10.
+
+### What is not copied from ingestion
+
+| Ingestion has | Here | Why |
+|---|---|---|
+| `alembic`, `psycopg`, migrations | Nothing | No relational store (`docs/ARCHITECTURE.md` §3) |
+| `fastapi`, `uvicorn`, `pydantic-settings`, `httpx2` | Nothing yet | No app until Phase 9 |
+| `testcontainers`, the `integration` marker | Nothing yet | No container; the first test that needs one declares the marker |
+| `Dockerfile`, `compose.yaml`, `render.yaml`, their jobs | Nothing | Phases 10 and 12 |
+| `D107` ignored; `ARG001`/`ARG002` ignored in tests | Not ignored | No domain exceptions or `Protocol` fakes yet; the pull request that adds the first adds the exemption |
+| Coverage floor 99 | Floor 100 | Below |
+
+### Python 3.14 is not open
+
+`rag_contracts` declares `requires-python = ">=3.14"`, so this service cannot run
+anything older without a contracts release first.
+
+### Coverage floor 100
+
+Over a package with no statements, 100 is what the suite reaches. The floor is
+the measured number rounded down, as ingestion ADR 0024 set. There is no
+integration half yet, so a local report is the number CI enforces.
+
+### CI: one job, `Lint, types, tests`, and no package step
+
+One job, like the other two repositories (ingestion ADR 0008). It runs on pushes
+to `main` and every pull request, reads the repository only, and pins every
+action to a commit. It installs with `uv sync --locked --all-groups`, then runs
+lint, format, types, the tests under `coverage`, and two coverage reports. Every
+check after the first runs even if an earlier one failed.
+
+There is no package step, unlike contracts, which is a library its consumers
+build from source. Retrieval is a service. The gap that step closes, a module the
+build leaves out, is accepted until Phase 10 adds an image job, which closes it
+the way it does for ingestion.
+
+Whether the job is a required check is set in the `main` ruleset in GitHub, not
+here, and only after the job has run once.
+
+## Consequences
+
+**Positive.** The three repositories check code under one standard, at one set
+of versions, so a review comment means the same thing in each.
+
+**Negative: the floor of 100 holds only because there is nothing to miss.** The
+first real module keeps it or lowers it in a pull request that says why. Since
+the floor is compared unrounded, a floor equal to the displayed number can fail.
+
+**Negative: no package step until Phase 10.** A module the build leaves out
+passes every check, because every check runs against an editable install.
+
+**Negative: pinning to ingestion's versions makes upgrades a three-repository
+change.** A tool upgrade is a deliberate pull request in each, paired by hand.
+
+**Negative: `ast-serialize` already differs between ingestion and contracts.**
+Pinning to "ingestion's versions" is therefore only true for the tools and most
+of their dependencies.
