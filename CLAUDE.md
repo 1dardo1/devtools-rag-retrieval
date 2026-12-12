@@ -33,6 +33,9 @@ is `rag_retrieval` (ingestion ADR 0003).
 
 - **It does not write documents.** Ingestion owns them; this service only indexes.
 - **It never reads ingestion's database.**
+- **It calls ingestion's HTTP API for exactly one thing**: `GET
+  /documents/{document_id}/content`, to fetch bytes (contracts ADR 0010). No other
+  route, and it sets no status over HTTP.
 - **It does not define event shapes.** Every published event lives only in
   `devtools-rag-contracts` (principle 6). Restating one here defeats the split.
 - **It does not optimise before it measures** (principle 10). Caching,
@@ -45,8 +48,20 @@ ahead of this one. They are constraints, not choices.
 
 - **One event exists: `DocumentIngested`**, with `document_id`, `collection_id`,
   `content_hash`, `metadata` and `occurred_at` (contracts ADR 0007).
-- **It does not carry the content.** How the consumer gets the bytes is not
-  decided yet (below).
+- **It does not carry the content, and the consumer fetches it over HTTP**
+  (contracts ADR 0010, accepted 2026-12-12). Ingestion will serve the raw bytes at
+  `GET /documents/{document_id}/content`: `200`, `application/octet-stream`, no
+  JSON, no metadata, no authentication until Phase 13. Retrieval builds the URL
+  from a configured base URL and the event's `document_id`, never from anything
+  the event names, and checks the SHA-256 of the body against `content_hash`.
+  **The route is not built in ingestion yet, so nothing here calls ingestion until
+  it exists.**
+- **Indexing is reported back through a second Redis stream** (contracts ADR 0011,
+  accepted 2026-12-12), **mechanism only**: retrieval will publish a result event
+  per document it indexes or fails to index, and ingestion will consume it. The
+  stream's name and bound and the event's class names and fields are **not
+  decided**; they come from Phase 8. Retrieval acknowledges the `DocumentIngested`
+  entry only after publishing the result.
 - **Delivery is at-least-once, and the consumer must be idempotent** (principle
   7). `document_id` identifies a repeat; **`content_hash` alone does not**,
   because the same content can be stored again under a new `document_id`.
@@ -58,13 +73,18 @@ ahead of this one. They are constraints, not choices.
 
 ## Decisions this service waits on
 
-- **How the consumer fetches a document's content.**
-  `devtools-rag-contracts/docs/proposals/content-fetch.md` recommends a read
-  endpoint on ingestion. `docs/proposals/toolchain-scaffold.md` says retrieval
-  must not call ingestion's HTTP API. **The two contradict each other, neither is
-  approved, and Carlos decides.** Until then, nothing here calls ingestion.
-- **How indexing is reported back**, so ingestion's status can leave `pending`:
-  `devtools-rag-contracts/docs/proposals/indexing-report-back.md`, proposed.
+- **Retrieval's failure handling when it fetches content** is a recommendation of
+  ADR 0010 to Phase 9, not a decision: retry with backoff on a timeout, a
+  connection failure or a `5xx` (the first request after an idle period can take
+  close to a minute); `404 document_not_found` is permanent, so acknowledge it and
+  log the `document_id`; a body whose SHA-256 differs from `content_hash` is a
+  non-retryable error; do not acknowledge the stream entry until the document is
+  indexed; on redelivery, check whether the `document_id` is already indexed
+  before fetching again.
+- **The result events** of ADR 0011: their class names and fields, a failure
+  reason, the second stream's name and bound. They come from Phase 8 and then a
+  contracts ADR and release (ADR 0008). Ingestion's consumer ships before
+  retrieval starts publishing.
 - **Whether ports are synchronous**, as ingestion's are (ingestion ADR 0007), and
   **whether time is a port** (ingestion ADR 0009): Phase 8 decisions.
 - **The vector store's index, the chunking strategy, the embedding model and the
@@ -110,24 +130,28 @@ disagree, the collaboration protocol wins. There are no hooks yet; they would ru
 
 ## Current phase
 
-**The toolchain scaffold is complete once its fifth pull request merges.** Pull
-requests 1 to 4 are merged: the working agreement, `docs/ARCHITECTURE.md` with
-ADRs 0001 and 0002, the toolchain, and CI. The fifth, the pinned contracts
-dependency, is in review.
+**The toolchain scaffold is complete.** All five pull requests are merged: the
+working agreement, `docs/ARCHITECTURE.md` with ADRs 0001 and 0002, the toolchain,
+CI, and the pinned contracts dependency (`v0.3.0`, never `v0.2.0`; pull request 8).
+CI's one job, `Lint, types, tests`, is green on `main`.
 
-- **Done:** the scaffold proposal, the agent tooling in `.claude/`, the working
-  agreement, the architecture copy and ADRs 0001 and 0002, the toolchain, and CI.
-  CI's one job, `Lint, types, tests`, is green on `main`.
-- **In review:** scaffold pull request 5 of 5: `devtools-rag-contracts` as a Git
-  dependency pinned by tag `v0.3.0` (never `v0.2.0`), one import test, and the
-  new packages' lock lines (ADR 0002).
+- **Content fetch and report-back are decided** (contracts ADRs 0010 and 0011,
+  accepted 2026-12-12), as described under "What is already fixed". Both depend on
+  work in ingestion that does not exist: the content route, a port change, and a
+  consumer for the result stream. Each needs its own proposal there, with Carlos's
+  approval.
 - **The `main` ruleset is not verified from here.** Rulesets need GitHub Pro on a
-  private repository, so this session cannot read or set it. **Carlos must set or
-  confirm it**, with `Lint, types, tests` as a required check; do not assume it
-  is set.
-- **Next:** no retrieval code. **Before any, Carlos settles how the consumer
-  fetches content** (see "Decisions this service waits on"); then Phase 8 begins
-  with its own proposals and ADRs.
+  private repository, so this session cannot read or set it. **Carlos must make the
+  repository public and set or confirm the ruleset**, with `Lint, types, tests` as
+  a required check; do not assume it is set.
+- **Next:** no retrieval code yet. Ingestion's proposal for the content route
+  comes first, because retrieval cannot consume anything until the route exists.
+  Then Phase 8 begins with its own proposals and ADRs: ports, the vector store, the
+  chunking strategy, the embedding model, the LLM provider, and the shape of the
+  result events.
+- **A follow-up outside this repository:** `docs/ARCHITECTURE.md` still describes
+  ingestion as a producer only. It is kept identical in all three repositories, so
+  it changes in a pair of pull requests, not here.
 
 **Keep this section current.** It is the first thing a new session reads, and a
 stale one sends the work in the wrong direction.
