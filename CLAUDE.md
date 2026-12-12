@@ -9,10 +9,10 @@ You are working on the **retrieval service** of the Devtools RAG system.
    a pull request. Every proposal names a rejected alternative.
 2. `docs/ARCHITECTURE.md` — the full system: three repositories, why they are
    split, the principles in section 4, and the build order. Phases 8 to 12 are
-   this repository's. **It arrives with the second scaffold pull request**; until
-   then, read `../devtools-rag-ingestion/docs/ARCHITECTURE.md`.
+   this repository's. It is a copy of ingestion's and kept identical to it.
 3. `docs/proposals/toolchain-scaffold.md` — how this repository gets its
-   toolchain, in five pull requests. **Proposed**; Carlos approves each step.
+   toolchain, in five pull requests, all merged or in review. Its decisions 1 to 6
+   are recorded in `docs/adr/0002-*.md`.
 4. `../devtools-rag-contracts/` — the event contract and the system-wide ADRs.
    Its `docs/EVENT-INVENTORY.md` describes `DocumentIngested` field by field, and
    its `docs/proposals/` holds the two proposals this service waits on (below).
@@ -85,10 +85,11 @@ ahead of this one. They are constraints, not choices.
 
 ## The toolchain
 
-**It does not exist yet.** `docs/proposals/toolchain-scaffold.md` plans Python
-3.14, `uv`, `hatchling`, `ruff`, `mypy --strict`, `pytest` and `coverage`, at the
-versions ingestion locks, and CI. Until its third pull request merges there is
-nothing to run, and a change is checked by reading its diff.
+**It exists.** Python 3.14, `uv`, `hatchling`, `ruff`, `mypy --strict`, `pytest`
+and `coverage`, at the versions ingestion locks (ADR 0002). Before opening a pull
+request: `uv sync --locked`, `uv run ruff check`, `uv run ruff format --check .`,
+`uv run mypy`, `uv run coverage run -m pytest`, `uv run coverage report`. There is
+no integration half yet, so a local report is the number CI enforces.
 
 ## Subagents and skills
 
@@ -104,22 +105,29 @@ In `.claude/`, adapted for this service:
 
 The first three skills are adapted from the MIT-licensed `obra/superpowers` and
 keep its licence beside them. Where any of them and `docs/COLLABORATION.md`
-disagree, the collaboration protocol wins. There are no hooks yet: they run
-`ruff`, `mypy` and the tests, which do not exist yet.
+disagree, the collaboration protocol wins. There are no hooks yet; they would run
+`ruff`, `mypy` and the tests, which now exist, so adding them is a proposal of its own.
 
 ## Current phase
 
-**The toolchain scaffold has started.** The proposal is merged as Proposed, and
-this file is part of its first pull request.
+**The toolchain scaffold is complete once its fifth pull request merges.** Pull
+requests 1 to 4 are merged: the working agreement, `docs/ARCHITECTURE.md` with
+ADRs 0001 and 0002, the toolchain, and CI. The fifth, the pinned contracts
+dependency, is in review.
 
-- **Done:** the scaffold proposal, and the agent tooling in `.claude/`.
-- **In progress:** scaffold pull request 1 of 5, the working agreement
-  (`docs/COLLABORATION.md`, the pull request template, this file).
-- **Next, in order:** (2) `docs/ARCHITECTURE.md` and ADR 0001; (3) the toolchain
-  and ADR 0002, which **adds four dev dependencies and needs Carlos's approval**;
-  (4) CI, which **touches CI and needs Carlos's approval**, after whose first run
-  Carlos sets the `main` ruleset; (5) the pinned contracts dependency.
-- **Before any retrieval code:** Carlos settles how the consumer fetches content.
+- **Done:** the scaffold proposal, the agent tooling in `.claude/`, the working
+  agreement, the architecture copy and ADRs 0001 and 0002, the toolchain, and CI.
+  CI's one job, `Lint, types, tests`, is green on `main`.
+- **In review:** scaffold pull request 5 of 5: `devtools-rag-contracts` as a Git
+  dependency pinned by tag `v0.3.0` (never `v0.2.0`), one import test, and the
+  new packages' lock lines (ADR 0002).
+- **The `main` ruleset is not verified from here.** Rulesets need GitHub Pro on a
+  private repository, so this session cannot read or set it. **Carlos must set or
+  confirm it**, with `Lint, types, tests` as a required check; do not assume it
+  is set.
+- **Next:** no retrieval code. **Before any, Carlos settles how the consumer
+  fetches content** (see "Decisions this service waits on"); then Phase 8 begins
+  with its own proposals and ADRs.
 
 **Keep this section current.** It is the first thing a new session reads, and a
 stale one sends the work in the wrong direction.

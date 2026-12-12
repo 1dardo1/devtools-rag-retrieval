@@ -7,10 +7,15 @@ readme = "README.md"
 # without a contracts release first. Retrieval ADR 0002.
 requires-python = ">=3.14"
 license = { file = "LICENSE" }
-# None yet: declare what you import, and nothing imports anything. The contracts
-# package arrives in its own pull request; Qdrant, Redis, embedding and LLM
-# clients arrive with the phases that write their adapters. Retrieval ADR 0002.
-dependencies = []
+# The event schema lives in `devtools-rag-contracts` and nowhere else, and is
+# pinned by tag in `[tool.uv.sources]` below, which is how contracts ADR 0008 says
+# a service pins it. Never `v0.2.0`: it has no `py.typed`. Qdrant, Redis,
+# embedding and LLM clients arrive with the phases that write their adapters.
+# Retrieval ADR 0002.
+dependencies = ["devtools-rag-contracts"]
+
+[tool.uv.sources]
+devtools-rag-contracts = { git = "https://github.com/1dardo1/devtools-rag-contracts", tag = "v0.3.0" }
 
 [build-system]
 requires = ["hatchling"]

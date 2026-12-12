@@ -1,14 +1,15 @@
 # 2. The toolchain is ingestion's, and only the differences are recorded
 
 - **Status:** Accepted
-- **Last revised:** 2026-11-27
+- **Last revised:** 2026-12-12
 
 ## Context
 
 This repository had no toolchain. `docs/proposals/toolchain-scaffold.md`
 planned one, and Carlos approved its third, fourth and fifth pull requests on
 2026-11-27: the four development dependencies, the CI workflow, and the pinned
-contracts dependency. This record holds the proposal's decisions 1 to 4 and 6.
+contracts dependency. This record holds the proposal's decisions 1 to 4 and 6,
+and, since the fifth pull request, decision 5 (below).
 
 Ingestion's `CLAUDE.md` and contracts' `CLAUDE.md` both say the toolchain follows
 ingestion's unless an ADR says otherwise. Contracts ADR 0006 is the precedent: it
@@ -59,6 +60,31 @@ which `mypy` pulls in, is 0.13.1 here and in contracts but 0.8.0 in ingestion.
 
 `rag_contracts` declares `requires-python = ">=3.14"`, so this service cannot run
 anything older without a contracts release first.
+
+### The contracts package is a Git dependency pinned by tag
+
+`rag_contracts` is declared as `dependencies = ["devtools-rag-contracts"]` and
+sourced in `[tool.uv.sources]` from
+`https://github.com/1dardo1/devtools-rag-contracts` at **tag `v0.3.0`**, the way
+ingestion declares it (its ADR 0026) and the way contracts ADR 0008 says a service
+pins it. **Never `v0.2.0`**: it has no `py.typed`, so `mypy --strict` refuses the
+import. Moving to a newer release is a change of the tag, in a pull request of
+its own.
+
+It arrived in its own pull request, after CI, so that a failure had one possible
+cause. `tests/unit/test_contracts_dependency.py` imports `DocumentIngested` from
+`rag_contracts.events` and checks that the distribution is installed and ships
+`py.typed`. Nothing here restates a field of the event (principle 6).
+
+`ubuntu-latest` has `git`, which `uv` needs for a Git dependency, so the CI
+workflow did not change. Pydantic (`2.14.4` today) is a transitive dependency
+through contracts, whose range is `>=2.13.5,<3`; retrieval declares no Pydantic
+of its own until it imports it. The lockfile gained only the new packages'
+lines: `devtools-rag-contracts`, `pydantic`, `pydantic-core`, `annotated-types`
+and `typing-inspection`. Nothing already locked moved.
+
+**Rejected: pinning a branch or a commit, or copying the schema in.** A branch
+moves and a commit cannot be read (contracts ADR 0008); a copy defeats the split.
 
 ### Coverage floor 100
 
