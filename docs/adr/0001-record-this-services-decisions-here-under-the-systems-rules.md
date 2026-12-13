@@ -75,10 +75,10 @@ them are links between repositories, which resolve only on GitHub or with the
 three clones side by side. Nothing in CI checks them.
 
 **Negative: the line between local and system-wide is a judgement**, and the
-first case is already disputed. How the consumer fetches content touches both
-services. The contracts content-fetch proposal treats it as system-wide, so its
-record belongs there, but the endpoint it recommends would be ingestion's HTTP
-API, which contracts' `CLAUDE.md` says belongs to ingestion.
+first case was already disputed. How the consumer fetches content touches both
+services. It was recorded in contracts as ADR 0010, because it is a boundary
+between two services, while the route it names is described by ingestion's own
+OpenAPI and belongs to ingestion (contracts ADR 0010 decision 4).
 
 **Negative: this record depends on two others.** If ingestion ADR 0001 or
 contracts ADR 0001 is corrected, this one may need correcting too, and nothing

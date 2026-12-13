@@ -227,7 +227,16 @@ is and is not, what is fixed and where, rules specific to this repository, a
 first thing a new session reads, so it lands in the first pull request.
 
 Its "is not" list is the point: **retrieval must not call ingestion's HTTP API
-or read its database** (ingestion `CLAUDE.md` states the mirror image). It adopts
+or read its database** (ingestion `CLAUDE.md` states the mirror image).
+
+> **Corrected 2026-12-12 (`COLLABORATION.md` §8).** Contracts ADR 0010 narrows
+> the first half. Retrieval may call **exactly one route** on ingestion,
+> `GET /documents/{document_id}/content`, to fetch a document's bytes, and
+> nothing else. It still never reads ingestion's database, and it still defines
+> no event shapes. The route does not exist in ingestion yet, so nothing calls
+> it today. The text above is what was proposed on 2026-11-26.
+
+It adopts
 ingestion's rules that `ARCHITECTURE.md` §4 makes system-wide: ports are
 `Protocol`, the domain imports nothing external. It does **not** assert
 ingestion's "synchronous ports" rule: ingestion ADR 0007 decided that for a

@@ -40,9 +40,9 @@ surrounding code only where you need it to judge the change.
 These are not decided yet. If the change touches one, list it under "Open
 questions", with the file and line, so that Carlos decides it:
 
-- **Calling ingestion's HTTP API.** `docs/proposals/toolchain-scaffold.md` says
-  retrieval must not, but `devtools-rag-contracts/docs/proposals/content-fetch.md`
-  recommends a read endpoint that retrieval calls. Neither is approved.
+- **Anything beyond ADR 0010's one route.** Contracts ADR 0010 allows retrieval
+  to call exactly `GET /documents/{document_id}/content` on ingestion, and nothing
+  else. A call to any other ingestion route is a violation, not a question.
 - **Synchronous ports.** Ingestion ADR 0007 made its ports synchronous. Whether
   that carries over to the query path is a Phase 8 decision, so `async def` here
   is a question, not a defect.
