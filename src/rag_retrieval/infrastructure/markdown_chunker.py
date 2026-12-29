@@ -7,13 +7,8 @@ import re
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 
-# Any indentation, any `>` quote markers, then possibly a list marker, so a fence
-# written on a list item's own line is not mistaken for the closing one later.
-_OPENING = re.compile(
-    r"[ \t]*(?P<quotes>(?:>[ \t]*)*)(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?"
-    r"(?P<fence>`{3,}(?=[^`]*$)|~{3,})"
-)
-_CLOSING = re.compile(r"[ \t]*(?P<quotes>(?:>[ \t]*)*)(?P<fence>`{3,}|~{3,})[ \t]*$")
+from rag_retrieval.infrastructure.markdown_structure import Line, MarkdownStructure
+
 _HEADING = re.compile(r" {0,3}(?P<marks>#{1,6})(?:[ \t]+(?P<title>.*))?$")
 
 
@@ -92,8 +87,7 @@ def _sections(lines: Sequence[str]) -> Iterator[_Section]:
     headings: list[tuple[int, str]] = []
     blocks: list[_Block] = []
     pending: list[str] = []
-    fence = ""
-    depth = 0
+    structure = MarkdownStructure()
 
     def path() -> str:
         return " > ".join(title for _, title in headings if title)
@@ -104,22 +98,18 @@ def _sections(lines: Sequence[str]) -> Iterator[_Section]:
             pending.clear()
 
     for line in lines:
-        if fence:
-            pending.append(line)
-            closing = _CLOSING.match(line)
-            if (
-                closing
-                and closing["quotes"].count(">") == depth
-                and closing["fence"].startswith(fence)
-            ):
-                end_block(is_code=True)
-                fence = ""
-        elif opening := _OPENING.match(line):
+        ended, kind = structure.read(line)
+        if ended:
+            end_block(is_code=True)
+        if kind is Line.OPENS_CODE:
             end_block()
             pending.append(line)
-            fence = opening["fence"]
-            depth = opening["quotes"].count(">")
-        elif heading := _HEADING.match(line):
+        elif kind is Line.CODE:
+            pending.append(line)
+        elif kind is Line.CLOSES_CODE:
+            pending.append(line)
+            end_block(is_code=True)
+        elif kind is Line.TEXT and (heading := _HEADING.match(line)):
             end_block()
             level = len(heading["marks"])
             # A heading with nothing under it, and no subheading, keeps its title.
@@ -134,6 +124,6 @@ def _sections(lines: Sequence[str]) -> Iterator[_Section]:
             pending.append(line)
         else:
             end_block()
-    end_block(is_code=bool(fence))
+    end_block(is_code=structure.is_in_code)
     if blocks or headings:
         yield _Section(path(), tuple(blocks))

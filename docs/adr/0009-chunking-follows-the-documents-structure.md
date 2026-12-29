@@ -31,11 +31,19 @@ worse than no example. The port receives text and no format. Accepted in
 
 The adapter reads Markdown only, with the standard library.
 
-- A fence opens with three or more backticks or tildes, at any indentation, after
-  any `>` quote markers and, possibly, a list marker. A backtick fence whose line
-  has another backtick is inline code, as in CommonMark.
-- It closes with the same character, at least as many, at the same quote depth,
-  and nothing else on the line. An unclosed fence runs to the end of the document.
+- A fence opens with three or more backticks or tildes, and closes with the same
+  character, at least as many, and nothing else on the line. A backtick fence
+  whose line has another backtick is inline code. An unclosed fence runs to the
+  end of the document, or of what holds it.
+- Quotes and list items are tracked as CommonMark describes them, up to 32 deep,
+  lazy continuation lines included. A fence ends when the quote or list item
+  holding it ends. Its closing line is indented at most three columns inside them.
+- No fence opens inside an HTML block that has an explicit end: a comment, `<pre>`,
+  `<script>`, `<style>`, `<textarea>`, `<?`, `<!` or CDATA.
+- **A fence indented four or more is still a fence**, unlike in CommonMark, so that
+  fences under MkDocs admonitions and tabs stay whole. It may follow quote and
+  list markers. It closes with the same number of `>`, at most three columns past
+  its opening marker, and ends at a line indented less than four.
 - An ATX heading (`#`) starts a new chunk. Neighbouring blocks are packed up to
   1,500 characters, heading path included. A paragraph right before a code block
   moves with it when both fit.
@@ -58,7 +66,17 @@ one. The embedding adapter's proposal must settle that.
 reStructuredText and HTML are not, and `===` or `---` underlined headings are read
 as prose. Collecting the corpus has to convert to Markdown.
 
-**Negative: we own the edge cases.** For example, a lone fence marker inside
-indented code swallows the rest of the document.
+**Negative: we own the edge cases.** The reading is compared with
+`markdown-it-py` on random documents, outside the project's dependencies, and
+differs on purpose in these:
+
+- HTML blocks that end at a blank line, such as `<div>` or a component tag, are
+  not recognised. A fence right under such a tag is read as a fence, which is what
+  MDX and MkDocs authors mean. CommonMark reads it as HTML, so there a fence with
+  a blank line can be cut.
+- A marker indented four or more that is meant as plain text keeps the lines
+  indented four or more after it together.
+- Tabs are read as jumping to the next fourth column of the line, also after a
+  quote or list marker.
 
 **Negative: a chunk's text is not an exact slice of the document.**
