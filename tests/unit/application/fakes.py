@@ -1,0 +1,59 @@
+"""Hand-written, in-memory implementations of the ports."""
+
+from collections.abc import Sequence
+
+from rag_retrieval.domain.entities import Chunk, IndexedDocument, RetrievedChunk
+from rag_retrieval.domain.values import DocumentId, Embedding, Query
+
+
+class InMemoryContentSource:
+    def __init__(self) -> None:
+        self.contents: dict[DocumentId, bytes] = {}
+        self.fetched: list[DocumentId] = []
+        self.failure: Exception | None = None
+
+    def fetch(self, document_id: DocumentId) -> bytes | None:
+        self.fetched.append(document_id)
+        if self.failure:
+            raise self.failure
+        return self.contents.get(document_id)
+
+
+class ParagraphChunker:
+    """One chunk per paragraph. It knows nothing about code blocks."""
+
+    def split(self, text: str) -> Sequence[str]:
+        return [part.strip() for part in text.split("\n\n") if part.strip()]
+
+
+class LengthEmbeddings:
+    """A text's embedding is its length, so a test can tell which is whose."""
+
+    def embed_passages(self, texts: Sequence[str]) -> Sequence[Embedding]:
+        return [self.embed_question(text) for text in texts]
+
+    def embed_question(self, question: str) -> Embedding:
+        return Embedding((float(len(question)),))
+
+
+class InMemoryVectorStore:
+    def __init__(self) -> None:
+        self.documents: dict[DocumentId, IndexedDocument] = {}
+        self.entries: dict[DocumentId, list[tuple[Chunk, Embedding]]] = {}
+
+    def contains(self, document_id: DocumentId) -> bool:
+        return document_id in self.documents
+
+    def store(
+        self,
+        document: IndexedDocument,
+        chunks: Sequence[Chunk],
+        embeddings: Sequence[Embedding],
+    ) -> None:
+        self.entries[document.document_id] = list(zip(chunks, embeddings, strict=True))
+        self.documents[document.document_id] = document
+
+    def search(
+        self, query: Query, embedding: Embedding, limit: int
+    ) -> Sequence[RetrievedChunk]:
+        raise NotImplementedError

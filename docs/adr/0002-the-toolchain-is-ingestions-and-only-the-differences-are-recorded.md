@@ -1,7 +1,7 @@
 # 2. The toolchain is ingestion's, and only the differences are recorded
 
 - **Status:** Accepted
-- **Last revised:** 2026-12-12
+- **Last revised:** 2026-12-29
 
 ## Context
 
@@ -53,7 +53,7 @@ which `mypy` pulls in, is 0.13.1 here and in contracts but 0.8.0 in ingestion.
 | `fastapi`, `uvicorn`, `pydantic-settings`, `httpx2` | Nothing yet | No app until Phase 9 |
 | `testcontainers`, the `integration` marker | Nothing yet | No container; the first test that needs one declares the marker |
 | `Dockerfile`, `compose.yaml`, `render.yaml`, their jobs | Nothing | Phases 10 and 12 |
-| `D107` ignored; `ARG001`/`ARG002` ignored in tests | Not ignored | No domain exceptions or `Protocol` fakes yet; the pull request that adds the first adds the exemption |
+| `D107` ignored | Not ignored | No domain exceptions yet; the pull request that adds the first adds the exemption. `ARG001`/`ARG002` are ignored in tests, as in ingestion, since the first `Protocol` fakes |
 | Coverage floor 99 | Floor 100 | Below |
 
 ### Python 3.14 is not open
