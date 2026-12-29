@@ -12,7 +12,12 @@ license = { file = "LICENSE" }
 # a service pins it. Never `v0.2.0`: it has no `py.typed`. Qdrant, Redis,
 # embedding and LLM clients arrive with the phases that write their adapters.
 # Retrieval ADR 0002.
-dependencies = ["devtools-rag-contracts"]
+# `redis` and `pydantic-settings`: retrieval ADR 0010, at ingestion's floors.
+dependencies = [
+    "devtools-rag-contracts",
+    "pydantic-settings>=2.15.0",
+    "redis>=7.0.0",
+]
 
 [tool.uv.sources]
 devtools-rag-contracts = { git = "https://github.com/1dardo1/devtools-rag-contracts", tag = "v0.3.0" }
@@ -35,6 +40,8 @@ dev = [
     "mypy>=2.3.1",
     "pytest>=8.4.2",
     "ruff>=0.16.5",
+    # A real Redis for the consumer's tests. Retrieval ADR 0010.
+    "testcontainers[redis]>=4.15.0",
 ]
 
 # Retrieval ADR 0002 records where this toolchain differs from the ingestion
@@ -108,12 +115,16 @@ enable_error_code = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # A typo in a marker name is an error rather than a silently unfiltered test.
-# No `integration` marker yet: the first test that starts a container declares
-# it. Retrieval ADR 0002.
+# Retrieval ADR 0002.
 addopts = "--strict-markers"
+# The consumer's tests reuse the in-memory ports of the use cases' tests.
+pythonpath = ["tests/unit/application"]
+markers = [
+    "integration: starts a real container; needs a Docker daemon",
+]
 
-# Ingestion ADR 0024, with no integration half yet: the whole suite runs on any
-# machine, so a local report is the same number CI enforces.
+# Ingestion ADR 0024: CI measures the whole suite, integration tests included.
+# Without a Docker daemon a local report falls short of the floor.
 [tool.coverage.run]
 source = ["rag_retrieval"]
 # Lines alone call an `if` covered when only one of its outcomes ever ran.
