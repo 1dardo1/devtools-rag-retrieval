@@ -85,8 +85,10 @@ ahead of this one. They are constraints, not choices.
   reason, the second stream's name and bound. They come from Phase 8 and then a
   contracts ADR and release (ADR 0008). Ingestion's consumer ships before
   retrieval starts publishing.
-- **The vector store's index, the chunking strategy, the embedding model and the
-  LLM provider**: each an ADR (principle 9), none written yet.
+- **The vector store's index and the chunking strategy**: each an ADR (principle
+  9), neither written yet. The providers are chosen: Cloudflare Workers AI for the
+  LLM (ADR 0006) and the embeddings (ADR 0007), and Qdrant Cloud's free cluster for
+  the vectors (ADR 0008). The project must cost nothing.
 
 ## Rules specific to this repository
 
