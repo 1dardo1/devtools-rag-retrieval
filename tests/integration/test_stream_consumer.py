@@ -114,6 +114,7 @@ def test_a_duplicate_is_indexed_once(service: Service) -> None:
     [
         ("SomethingElse", "{}"),
         (EVENT_TYPE, "not json"),
+        (EVENT_TYPE, "[" * 200_000),
         (EVENT_TYPE, "[]"),
         (EVENT_TYPE, '{"schema_version": 1}'),
     ],

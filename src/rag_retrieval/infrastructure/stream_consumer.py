@@ -162,7 +162,7 @@ class StreamConsumer:
         except _UnknownSchemaVersionError:
             _log.error("unknown schema_version, entry left pending", extra=context)
             return False
-        except KeyError, ValueError:
+        except KeyError, ValueError, RecursionError:
             _log.error("unreadable entry discarded", extra=context)
             self._acknowledge(entry_id)
             return True
