@@ -1,3 +1,5 @@
+import time
+
 import pytest
 
 from rag_retrieval.infrastructure.markdown_chunker import MarkdownChunker
@@ -241,3 +243,26 @@ def test_a_list_that_interrupts_a_paragraph_holds_its_fence() -> None:
     fenced = "- ```\n  one\n\n  two\n  ```"
 
     assert holds_whole(f"text\n{fenced}", fenced)
+
+
+@pytest.mark.parametrize(
+    ("heading", "title"),
+    [("# C#", "C#"), ("# C# ##", "C#"), ("# a\t###", "a"), ("# ###", "")],
+    ids=["hash_in_a_word", "closing_run", "after_a_tab", "only_hashes"],
+)
+def test_only_a_closing_run_of_hashes_is_dropped(heading: str, title: str) -> None:
+    assert chunk(f"{heading}\nx") == [f"{title}\n\nx" if title else "x"]
+
+
+def test_a_heading_with_a_long_run_of_spaces_is_read_quickly() -> None:
+    started = time.perf_counter()
+
+    chunk("# a" + " " * 40_000 + "b\nx")
+
+    assert time.perf_counter() - started < 1
+
+
+def test_a_very_long_title_is_cut_in_the_heading_path() -> None:
+    text = "# " + "a" * 10_000 + "\n## " + "b" * 10_000 + "\nx"
+
+    assert chunk(text) == [f"{'a' * 100} > {'b' * 100}\n\nx"]

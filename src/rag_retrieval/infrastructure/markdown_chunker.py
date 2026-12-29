@@ -10,6 +10,8 @@ from dataclasses import dataclass
 from rag_retrieval.infrastructure.markdown_structure import Line, MarkdownStructure
 
 _HEADING = re.compile(r" {0,3}(?P<marks>#{1,6})(?:[ \t]+(?P<title>.*))?$")
+# The path is repeated in every chunk of its section, so each title is bounded.
+_MAX_TITLE_CHARACTERS = 100
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,6 +84,16 @@ def _cut(block: _Block, room: int) -> Iterator[_Block]:
     yield _Block("\n".join(piece))
 
 
+def _title(text: str) -> str:
+    """Return a heading's text without its closing `#`s, cut if very long."""
+    title = text.strip()
+    # Not a regular expression: a search for the closing run is quadratic.
+    before = title.rstrip("#")
+    if not before or before.endswith((" ", "\t")):
+        title = before.rstrip(" \t")
+    return title[:_MAX_TITLE_CHARACTERS].rstrip()
+
+
 def _sections(lines: Sequence[str]) -> Iterator[_Section]:
     """Read the lines into blocks, grouped under their headings."""
     headings: list[tuple[int, str]] = []
@@ -118,8 +130,7 @@ def _sections(lines: Sequence[str]) -> Iterator[_Section]:
                 blocks.clear()
             while headings and headings[-1][0] >= level:
                 headings.pop()
-            title = re.sub(r"(?:^|[ \t]+)#+$", "", (heading["title"] or "").strip())
-            headings.append((level, title))
+            headings.append((level, _title(heading["title"] or "")))
         elif line.strip():
             pending.append(line)
         else:

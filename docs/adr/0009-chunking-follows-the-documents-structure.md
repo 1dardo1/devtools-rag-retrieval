@@ -49,7 +49,9 @@ The adapter reads Markdown only, with the standard library.
   moves with it when both fit.
 - Prose longer than the limit is cut at line ends. A code block is never cut.
 - There is no overlap. A chunk starts with its heading path, such as
-  `Models > Validators`, in place of the heading lines.
+  `Models > Validators`, in place of the heading lines. Each title in the path is
+  cut to 100 characters, because the path is repeated in every chunk: uncapped,
+  an 80 KB document gave 229 MB of chunks.
 
 The same text always gives the same chunks, so positions stay stable when a
 document is indexed again. 1,500 is a guess, to be revisited with Phase 11.
