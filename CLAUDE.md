@@ -143,9 +143,9 @@ CI's one job, `Lint, types, tests`, is green on `main`.
   repository public and set or confirm the ruleset**, with `Lint, types, tests` as
   a required check; do not assume it is set.
 - **Phase 8 has started** (`docs/proposals/phase-8-domain.md`, accepted
-  2026-12-29; ADRs 0003 to 0005). The domain types exist. **Next:** the ports with
-  `IndexDocument`, then `AnswerQuery`, both against in-memory doubles. No `Clock`
-  port yet. Consuming real events (Phase 9) still waits on ingestion's content route.
+  2026-12-29; ADRs 0003 to 0005). The domain types, the five ports and
+  `IndexDocument` exist, the latter tested against in-memory doubles. **Next:**
+  `AnswerQuery`, with its `LLMClient` double. No `Clock` port yet. Consuming real events (Phase 9) still waits on ingestion's content route.
 - **A follow-up outside this repository:** `docs/ARCHITECTURE.md` still describes
   ingestion as a producer only. It is kept identical in all three repositories, so
   it changes in a pair of pull requests, not here.

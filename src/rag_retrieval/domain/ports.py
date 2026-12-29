@@ -1,0 +1,64 @@
+"""What the use cases need from outside, in the domain's own words."""
+
+from collections.abc import Sequence
+from typing import Protocol
+
+from rag_retrieval.domain.entities import Chunk, IndexedDocument, RetrievedChunk
+from rag_retrieval.domain.values import DocumentId, Embedding, Query
+
+
+class DocumentContentSource(Protocol):
+    """Where a document's bytes come from."""
+
+    def fetch(self, document_id: DocumentId) -> bytes | None:
+        """Return the bytes, or `None` if there is no such document.
+
+        A temporary failure raises instead.
+        """
+
+
+class Chunker(Protocol):
+    """Cuts a document into pieces."""
+
+    def split(self, text: str) -> Sequence[str]:
+        """Return the pieces in order, none for blank text.
+
+        A fenced code block is never split.
+        """
+
+
+class EmbeddingProvider(Protocol):
+    """Turns text into vectors."""
+
+    def embed_passages(self, texts: Sequence[str]) -> Sequence[Embedding]:
+        """Return one embedding per text, in the same order."""
+
+    def embed_question(self, question: str) -> Embedding:
+        """Return a question's embedding; a model may treat it unlike a passage."""
+
+
+class VectorStore(Protocol):
+    """Holds the indexed chunks and searches them."""
+
+    def contains(self, document_id: DocumentId) -> bool:
+        """Say whether the document is indexed, with every chunk written."""
+
+    def store(
+        self,
+        document: IndexedDocument,
+        chunks: Sequence[Chunk],
+        embeddings: Sequence[Embedding],
+    ) -> None:
+        """Write the document, replacing every chunk already held for it."""
+
+    def search(
+        self, query: Query, embedding: Embedding, limit: int
+    ) -> Sequence[RetrievedChunk]:
+        """Return chunks of the query's collection only, best first."""
+
+
+class LLMClient(Protocol):
+    """A language model that answers from passages."""
+
+    def answer(self, question: str, passages: Sequence[RetrievedChunk]) -> str:
+        """Answer the question, grounded on the passages."""

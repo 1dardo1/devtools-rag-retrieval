@@ -74,9 +74,8 @@ select = [
 ]
 
 # D105: a magic method's contract is defined by Python, not by this codebase.
-# Ingestion also ignores D107 and, in tests, ARG001/ARG002; those were argued
-# from its domain exceptions and its Protocol fakes, and this repository has
-# neither yet. The pull request that adds the first one adds the exemption.
+# Ingestion also ignores D107, argued from its domain exceptions; this repository
+# has none yet, and the pull request that adds the first one adds the exemption.
 # Retrieval ADR 0002.
 ignore = ["D105"]
 
@@ -87,8 +86,10 @@ convention = "pep257"
 
 [tool.ruff.lint.per-file-ignores]
 # S101: `assert` is pytest's mechanism.
+# ARG001/ARG002: a fake implementing a Protocol may ignore a parameter, and
+# renaming it would break the match (ingestion ADR 0006).
 # D: a test's name is already its sentence.
-"tests/**" = ["S101", "D"]
+"tests/**" = ["S101", "ARG001", "ARG002", "D"]
 
 # Ingestion ADR 0005: strict, over src and tests, with the gaps closed.
 [tool.mypy]

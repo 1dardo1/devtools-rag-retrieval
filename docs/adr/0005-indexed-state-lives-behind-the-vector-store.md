@@ -18,7 +18,7 @@ Delivery is at-least-once, so indexing must be idempotent (principle 7), and
 
 `VectorStore` answers `contains(document_id)`, true only once every chunk is
 written. `store` replaces every chunk held for the document. A chunk is identified
-by `(document_id, position)`. The ports are not written yet.
+by `(document_id, position)`. No adapter exists yet.
 
 ## Consequences
 
