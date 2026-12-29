@@ -1,0 +1,158 @@
+"""`python -m rag_retrieval.main`: settings, what it wires, exit status."""
+
+import json
+import logging
+import runpy
+import sys
+import uuid
+from collections.abc import Iterator
+from typing import Any
+
+import pytest
+import uvicorn
+from fastapi import FastAPI
+
+from rag_retrieval.main import main
+
+_COLLECTION = str(uuid.UUID(int=1))
+
+
+@pytest.fixture(autouse=True)
+def environment(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """A configured environment; the command's log handler is removed after."""
+    for name, value in {
+        "QUERY_COLLECTION_ID": _COLLECTION,
+        "EMBEDDING_PROVIDER": "ollama",
+        "OLLAMA_URL": "http://127.0.0.1:1",
+        "CLOUDFLARE_ACCOUNT_ID": "account",
+        "CLOUDFLARE_API_TOKEN": "hunter2",
+        "QDRANT_URL": "http://127.0.0.1:1",
+    }.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.delenv("QDRANT_API_KEY", raising=False)
+    root = logging.getLogger()
+    handlers, level = root.handlers[:], root.level
+    yield
+    root.handlers[:] = handlers
+    root.setLevel(level)
+
+
+class _Server:
+    def __init__(self) -> None:
+        self.served: list[tuple[FastAPI, dict[str, Any]]] = []
+
+    def __call__(self, app: FastAPI, **options: Any) -> None:
+        self.served.append((app, options))
+
+
+def _said(capsys: pytest.CaptureFixture[str]) -> str:
+    out = capsys.readouterr().out
+    for line in out.splitlines():
+        json.loads(line)
+    return out
+
+
+def test_it_serves_the_api_and_logs_no_client_address() -> None:
+    server = _Server()
+
+    assert main(["--host", "0.0.0.0", "--port", "9000"], serve=server) == 0  # noqa: S104
+
+    [(app, options)] = server.served
+    assert {"/health", "/query"} <= set(app.openapi()["paths"])
+    assert options == {
+        "host": "0.0.0.0",  # noqa: S104
+        "port": 9000,
+        "log_config": None,
+        "access_log": False,
+    }
+
+
+def test_it_listens_on_this_machine_unless_told_otherwise() -> None:
+    server = _Server()
+
+    main([], serve=server)
+
+    [(_, options)] = server.served
+    assert (options["host"], options["port"]) == ("127.0.0.1", 8000)
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("QUERY_COLLECTION_ID", None),
+        ("QUERY_COLLECTION_ID", "not-a-uuid"),
+        ("EMBEDDING_PROVIDER", "other"),
+        ("OLLAMA_URL", None),
+        ("CLOUDFLARE_API_TOKEN", None),
+        ("QDRANT_URL", None),
+    ],
+)
+def test_a_missing_or_invalid_setting_is_named_and_stops_it(
+    name: str,
+    value: str | None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    if value is None:
+        monkeypatch.delenv(name)
+    else:
+        monkeypatch.setenv(name, value)
+    server = _Server()
+
+    assert main([], serve=server) == 2
+
+    assert not server.served
+    said = _said(capsys)
+    assert name in said
+    assert "hunter2" not in said
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("OLLAMA_URL", "file:///x"),
+        ("QDRANT_URL", "ftp://x"),
+        ("CLOUDFLARE_API_TOKEN", "hunter2 spaced"),
+        ("QDRANT_API_KEY", "hunter2 spaced"),
+    ],
+)
+def test_an_unusable_setting_stops_it_without_repeating_it(
+    name: str,
+    value: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv(name, value)
+    server = _Server()
+
+    assert main([], serve=server) == 2
+
+    assert not server.served
+    assert value not in _said(capsys)
+
+
+def test_the_hosted_embeddings_are_not_in_this_build(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("EMBEDDING_PROVIDER", "cloudflare")
+    server = _Server()
+
+    assert main([], serve=server) == 2
+
+    assert not server.served
+    assert "Cloudflare embedding adapter" in _said(capsys)
+
+
+def test_run_as_a_module_it_exits_with_the_status(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    served: list[str] = []
+    monkeypatch.setattr(uvicorn, "run", lambda *_, **__: served.append("yes"))
+    monkeypatch.setattr(sys, "argv", ["rag_retrieval.main"])
+    monkeypatch.delitem(sys.modules, "rag_retrieval.main")
+
+    with pytest.raises(SystemExit) as exit_status:
+        runpy.run_module("rag_retrieval.main", run_name="__main__")
+
+    assert exit_status.value.code == 0
+    assert served == ["yes"]
