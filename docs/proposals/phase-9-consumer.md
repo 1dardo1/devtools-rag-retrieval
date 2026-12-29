@@ -1,6 +1,9 @@
 # Proposal: the stream consumer and the content fetch
 
-- **Status:** Proposed. Nothing here is approved, and there is no code, ADR or dependency.
+- **Status:** Approved by Carlos on 2026-12-29 with every recommended answer,
+  changed for the deployment approved with it: a `--once` mode (decision 5).
+  Recorded in ADRs 0010 and 0011. The content fetch is written; the consumer and
+  the command are not.
 - **Date:** 2026-12-29
 - **Scope:** `ARCHITECTURE.md` Phase 9, first part: reading `documents.events`,
   calling `IndexDocument`, and fetching content over HTTP (contracts ADR 0010).
@@ -71,8 +74,8 @@ exists" as success. It also restores the group if the database is recreated.
 
 The recorded limits are **500,000 commands a month**, each command counted once,
 shared with ingestion's relay (ingestion ADR 0027), and a free database deleted
-after about 30 idle days. **Recommended:** `XREADGROUP ... COUNT 1 BLOCK 30000`, with
-a socket timeout of 40 s. By arithmetic, an idle month is 86,400 reads, about 17%
+after about 30 idle days. **For the long-running mode, not used in production:**
+`XREADGROUP ... COUNT 1 BLOCK 30000`, with a socket timeout of 40 s. By arithmetic, an idle month is 86,400 reads, about 17%
 of the allowance. Each event adds a read and an `XACK`.
 
 **Rejected: polling every second** (about 2.6 million, five times the allowance).
@@ -84,12 +87,18 @@ protocol or how it bills it, and `XGROUP CREATE`, `XREADGROUP` and `XACK` have o
 been run in its console (ingestion ADR 0030). The implementation must check this
 with `redis-py` against Upstash before it is relied on.
 
-### 5. One long-running process, one entry at a time
+### 5. One process, one entry at a time
+
+**In production, `python -m rag_retrieval.consumer --once`**, from a scheduled
+GitHub Actions job (ADR 0011). It reads its pending entries, each once, then new
+ones without `BLOCK` until none is left, and exits. The next run is the retry, so
+the waits of decision 2 apply only to the long-running mode, which stays for local
+use. Runs must not overlap, because they share the consumer's name.
 
 **Rejected: a thread inside the FastAPI process.** Indexing would compete with
 queries and share their lifecycle. **Rejected: several workers.** No measured need.
-**A `--once` mode is left out** until Phase 12 chooses a host; if that is a scheduled
-workflow, as for the relay, the mode is added then.
+**Rejected: an always-on process in production.** No free host chosen for this
+service runs one (ADR 0011).
 
 ### 6. Fetching the content
 
@@ -124,20 +133,22 @@ workflow, as for the relay, the mode is added then.
 
 The fetch against a local HTTP server: each status, a slow reply and a cut-off body.
 The consumer against a real Redis: every row of decision 1, redelivery after a
-failure, a restart with pending entries, and a duplicate that indexes once.
+failure, a restart with pending entries, a duplicate that indexes once, and a
+`--once` run that exits after draining the stream while an entry keeps failing.
 
-## Order of work, once approved
+## Order of work
 
 The ADR; the content fetch; the consumer; the command. Each a pull request under 400
 lines.
 
-## Questions for Carlos
+## Questions, all answered "as recommended" on 2026-12-29
 
 1. Retry temporary failures with no limit and no dead-letter stream?
    **Recommended: yes.**
 2. Add `redis`, `pydantic-settings` and `testcontainers`, with `urllib` for HTTP?
    **Recommended: yes.**
-3. Block for 30 seconds on each read? **Recommended: yes.**
+3. Block for 30 seconds on each read? **Recommended: yes.** It now applies only
+   to the long-running mode (decision 5).
 4. Keep the consumer off the production stream until it can publish results?
    Otherwise documents it acknowledges first stay `pending` for ever.
    **Recommended: yes.**
