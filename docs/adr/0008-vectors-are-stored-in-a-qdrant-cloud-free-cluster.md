@@ -23,9 +23,8 @@ comparison of free services consulted on 2026-12-29; none has been tried here.
 
 The deployed `VectorStore` adapter uses a Qdrant Cloud free cluster.
 
-This record chooses the provider only. The index configuration, payload filters
-and hybrid dense and sparse search remain open. The adapter still has to provide
-the guarantee of ADR 0005.
+This record chooses the provider only. The index, the filters and the hybrid
+search are ADR 0012. The adapter has to provide the guarantee of ADR 0005.
 
 ## Consequences
 
@@ -37,7 +36,8 @@ documentation says it is not charged. Carlos accepts this.
 
 **Negative: the cluster is suspended after one week without use and deleted after
 four weeks without being reactivated.** A deleted index has to be rebuilt, which
-spends the embedding allowance of ADR 0007. Nothing keeps it alive yet.
+spends the embedding allowance of ADR 0007. ADR 0012 has each consumer run read
+from it, which does nothing until the consumer is scheduled.
 
 **Unverified:**
 
