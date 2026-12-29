@@ -1,0 +1,45 @@
+# 8. Vectors are stored in a Qdrant Cloud free cluster
+
+- **Status:** Accepted
+- **Last revised:** 2026-12-29
+
+## Context
+
+`VectorStore` needs a real store. `docs/ARCHITECTURE.md` names Qdrant, and the
+project has to cost nothing. Facts below come from Qdrant's documentation and a
+comparison of free services consulted on 2026-12-29; none has been tried here.
+
+## Options considered
+
+- **Qdrant Cloud free cluster.** Chosen.
+- **pgvector on PostgreSQL.** It is the way out if no card may be given. Rejected:
+  Carlos accepts giving the card, and the architecture names Qdrant. pgvector has
+  not been evaluated.
+- **Self-hosted Qdrant.** Rejected: it needs a host. Oracle's Always Free asks for
+  a card too and can reclaim idle machines, and on Carlos's computer the demo
+  stops when it is switched off.
+
+## Decision
+
+The deployed `VectorStore` adapter uses a Qdrant Cloud free cluster.
+
+This record chooses the provider only. The index configuration, payload filters
+and hybrid dense and sparse search remain open. The adapter still has to provide
+the guarantee of ADR 0005.
+
+## Consequences
+
+**Positive.** Qdrant is managed for us at no charge, and the `VectorStore` port
+keeps the choice to one adapter.
+
+**Negative: creating the cluster requires a payment card.** Qdrant's
+documentation says it is not charged. Carlos accepts this.
+
+**Negative: the cluster is suspended after one week without use and deleted after
+four weeks without being reactivated.** A deleted index has to be rebuilt, which
+spends the embedding allowance of ADR 0007. Nothing keeps it alive yet.
+
+**Unverified:**
+
+- Whether the corpus's vectors, at 1,024 dimensions, fit in the free cluster.
+- How suspension looks to a client, and how reactivation is done.
