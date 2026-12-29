@@ -107,7 +107,11 @@ def test_only_a_web_address_is_returned_as_a_source_url(
 def test_a_request_that_is_not_one_question_is_refused(body: object) -> None:
     service = _Service()
 
-    response = service.client.post("/query", content=json.dumps(body))
+    response = service.client.post(
+        "/query",
+        content=json.dumps(body),  # `json=` cannot send the lone surrogate
+        headers={"Content-Type": "application/json"},
+    )
 
     assert response.status_code == 422
     assert response.json()["code"] == "invalid_request"
