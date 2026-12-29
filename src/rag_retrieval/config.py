@@ -1,4 +1,4 @@
-"""The consumer's settings, read from the environment. Retrieval ADR 0010."""
+"""Settings, read from the environment. Retrieval ADRs 0010 and 0012."""
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings
@@ -9,3 +9,13 @@ class Settings(BaseSettings):
 
     redis_url: SecretStr
     ingestion_base_url: str
+
+
+class QdrantSettings(BaseSettings):
+    """`QDRANT_URL`, and `QDRANT_API_KEY` for a cluster. ADR 0012.
+
+    Nothing reads them yet: the consumer's command does not wire the store.
+    """
+
+    qdrant_url: str
+    qdrant_api_key: SecretStr | None = None

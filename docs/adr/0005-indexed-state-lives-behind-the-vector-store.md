@@ -18,11 +18,11 @@ Delivery is at-least-once, so indexing must be idempotent (principle 7), and
 
 `VectorStore` answers `contains(document_id)`, true only once every chunk is
 written. `store` replaces every chunk held for the document. A chunk is identified
-by `(document_id, position)`. No adapter exists yet.
+by `(document_id, position)`. The Qdrant adapter does this as ADR 0012 says.
 
 ## Consequences
 
 **Positive.** There is one record of what is indexed, and a retry is safe.
 
-**Negative: every vector store adapter has to provide that guarantee**, and how is
-a Phase 9 decision that is not yet proved against any store.
+**Negative: every vector store adapter has to provide that guarantee.** Qdrant's
+does it with two requests, tested against a local server and not a cluster.
