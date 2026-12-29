@@ -149,8 +149,10 @@ CI's one job, `Lint, types, tests`, is green on `main`.
   and `AnswerQuery`, which runs end to end against in-memory doubles. No `Clock`
   port yet. **Next:** Phase 9, where each adapter needs its own proposal.
   Consuming real events still waits on ingestion's content route.
-- **Phase 9 has started.** The `Chunker` adapter is built
-  (`infrastructure/markdown_chunker.py`, ADR 0009). Nothing runs it yet.
+- **Phase 9 has started.** The `Chunker` adapter (`infrastructure/markdown_chunker.py`,
+  ADR 0009) and the content fetch adapter are built; nothing runs them yet. The consumer
+  is approved (`docs/proposals/phase-9-consumer.md`, ADR 0010) and so is the deployment
+  (ADR 0011); the consumer and its command are not built.
 - **A follow-up outside this repository:** `docs/ARCHITECTURE.md` still describes
   ingestion as a producer only. It is kept identical in all three repositories, so
   it changes in a pair of pull requests, not here.
