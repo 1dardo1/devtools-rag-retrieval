@@ -5,7 +5,8 @@ adapter for `EmbeddingProvider` or `VectorStore` is wired, so whoever calls
 `main` supplies them, and run as a command it refuses to consume: it publishes no
 result events yet, and ADR 0011 keeps it off the stream until it does.
 
-Exit status: 0 the stream was drained, 1 Redis failed, 2 bad configuration.
+Exit status: 0 the stream was drained, 1 Redis failed or `--once` left an entry
+pending, so that a scheduled run shows as failed, 2 bad configuration.
 """
 
 import argparse
@@ -60,11 +61,11 @@ def main(
             consumer.run_forever()
             return 0
         try:
-            consumer.run_once()
+            left_pending = consumer.run_once()
         except RedisError as error:
             _log.error("redis failed", extra={"error": type(error).__name__})
             return 1
-    return 0
+    return 1 if left_pending else 0
 
 
 if __name__ == "__main__":

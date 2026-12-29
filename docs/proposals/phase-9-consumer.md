@@ -3,7 +3,8 @@
 - **Status:** Approved by Carlos on 2026-12-29 with every recommended answer,
   changed for the deployment approved with it: a `--once` mode (decision 5).
   Recorded in ADRs 0010 and 0011. The content fetch, the consumer and the command
-  are written. The command does not wire the model adapters yet.
+  are written. The command does not wire the model adapters yet. Also approved by
+  Carlos: a `--once` run that leaves an entry pending exits 1 (decision 5).
 - **Date:** 2026-12-29
 - **Scope:** `ARCHITECTURE.md` Phase 9, first part: reading `documents.events`,
   calling `IndexDocument`, and fetching content over HTTP (contracts ADR 0010).
@@ -95,6 +96,12 @@ ones without `BLOCK` until none is left, and exits. The next run is the retry, s
 the waits of decision 2 apply only to the long-running mode, which stays for local
 use. Runs must not overlap, because they share the consumer's name.
 
+**Exit status.** A `--once` run that leaves any entry pending exits 1, as when
+Redis fails, so the scheduled job is shown as failed and GitHub can email about it.
+The other entries are still handled first. **Rejected: exit 0 and rely on the
+log**, which nobody reads. **Rejected: a separate exit code**, which the job would
+treat the same.
+
 **Rejected: a thread inside the FastAPI process.** Indexing would compete with
 queries and share their lifecycle. **Rejected: several workers.** No measured need.
 **Rejected: an always-on process in production.** No free host chosen for this
@@ -134,7 +141,7 @@ service runs one (ADR 0011).
 The fetch against a local HTTP server: each status, a slow reply and a cut-off body.
 The consumer against a real Redis: every row of decision 1, redelivery after a
 failure, a restart with pending entries, a duplicate that indexes once, and a
-`--once` run that exits after draining the stream while an entry keeps failing.
+`--once` run that drains the stream and exits 1 while an entry keeps failing.
 
 ## Order of work
 

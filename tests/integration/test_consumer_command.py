@@ -9,7 +9,7 @@ from collections.abc import Iterator
 import pytest
 import redis
 from fakes import InMemoryVectorStore, LengthEmbeddings
-from rag_contracts.events import STREAM_NAME
+from rag_contracts.events import EVENT_TYPE, STREAM_NAME
 
 from rag_retrieval.consumer import main
 
@@ -49,6 +49,17 @@ def test_once_drains_the_stream_and_succeeds(
     assert [line["message"] for line in _lines(capsys)] == [
         "unreadable entry discarded"
     ]
+
+
+@pytest.mark.integration
+def test_once_fails_when_it_leaves_an_entry_pending(
+    monkeypatch: pytest.MonkeyPatch, client: redis.Redis, redis_url: str
+) -> None:
+    monkeypatch.setenv("REDIS_URL", redis_url)
+    fields = {"event_type": EVENT_TYPE, "payload": '{"schema_version": 2}'}
+    client.xadd(STREAM_NAME, fields)  # type: ignore[arg-type]
+
+    assert main(["--once"], _models()) == 1
 
 
 def test_once_fails_without_saying_why_when_redis_cannot_be_reached(

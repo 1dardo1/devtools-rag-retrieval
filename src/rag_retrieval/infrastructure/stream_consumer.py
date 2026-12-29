@@ -91,12 +91,12 @@ class StreamConsumer:
         self._sleep = sleep
         self._block_milliseconds = block_milliseconds
 
-    def run_once(self) -> None:
+    def run_once(self) -> bool:
         """Try the pending entries, each once, then the new ones, and return.
 
-        A Redis failure raises.
+        `True` means at least one entry was left pending. A Redis failure raises.
         """
-        self._cycle(pending=True, block=None)
+        return self._cycle(pending=True, block=None)
 
     def run_forever(self) -> None:
         """Consume until the process is stopped, waiting longer after failures."""

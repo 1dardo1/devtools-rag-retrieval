@@ -33,7 +33,9 @@ be read (unknown `event_type`, malformed payload, or already trimmed). It is not
 acknowledged when a port raises or the `schema_version` is unknown. Idempotency is
 `VectorStore.contains(document_id)` (ADR 0005). Pending entries are read before
 new ones, each once per run, with no attempt limit. In production the consumer
-runs with `--once` and exits (ADR 0011).
+runs with `--once` and exits (ADR 0011). A `--once` run that leaves any entry
+pending exits 1, as it does when Redis fails, so the scheduled run is shown as
+failed. The long-running mode does not exit.
 
 **Content fetch.** `GET {base URL}/documents/{document_id}/content`, built from
 configuration and the id, following no redirect, with a 90 s timeout. A timeout,
@@ -47,11 +49,13 @@ and `testcontainers` for development.
 ## Consequences
 
 **Positive.** A repeat is harmless, an outage drops nothing, and a route that is
-not deployed cannot make documents look deleted.
+not deployed cannot make documents look deleted. An entry left pending shows as a
+failed run.
 
 **Negative: an entry that can never succeed is retried on every run until a person
 looks at it**, and costs commands and, up to four requests each time, ingestion's
-instance hours.
+instance hours. Every one of those runs fails until then, including the runs that
+indexed everything else.
 
 **Negative: the 90 s bounds each socket operation, not the whole request.** A
 server that sends a byte now and then can hold a fetch for longer.
