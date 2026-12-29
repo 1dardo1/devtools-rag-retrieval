@@ -21,14 +21,36 @@ consulted on 2026-12-29; this system has measured none of them.
   cannot be turned off, and the limits without one are unconfirmed.
 - **`bge-small-en`.** Rejected: English only.
 
+For the local adapter that `docs/ARCHITECTURE.md` Phase 9 also names:
+
+- **Ollama.** Chosen: no Python dependency.
+- **`sentence-transformers` or FlagEmbedding.** Rejected: they bring PyTorch.
+- **FastEmbed.** Rejected: its Python model list does not include `bge-m3`.
+
+For a text over the model's limit:
+
+- **Truncate and log.** Chosen.
+- **Let the provider refuse it.** Rejected: the entry would be retried for ever.
+- **Cut the code block, or skip the chunk.** Rejected: the first breaks the corpus
+  rule, the second indexes a document with a hole.
+
 ## Decision
 
 The hosted `EmbeddingProvider` adapter calls `bge-m3` on Cloudflare Workers AI, on
 the Free plan of ADR 0006. Vectors have 1,024 dimensions.
 
+A second, local adapter runs the same model in Ollama, for development only.
+`EMBEDDING_PROVIDER` picks one. The two are never mixed: each has its own index,
+and there is no fallback from one to the other. Each adapter checks that it got one
+vector of 1,024 values per text.
+
+Both ask the model to truncate a text over its input limit, and log a warning for a
+text over 20,000 characters (a guess). The stored text stays whole. Batches,
+retries and settings are in `docs/proposals/phase-9-embeddings.md`, approved by
+Carlos on 2026-12-29.
+
 If answering moves to the fallback of ADR 0006, embeddings stay here, so nothing
-is reindexed. The local implementation that `docs/ARCHITECTURE.md` Phase 9 also
-names is not chosen by this record.
+is reindexed.
 
 ## Consequences
 
@@ -42,9 +64,17 @@ than one day, so a full reindex can leave no allowance for answering.
 **Negative: the stored vectors are tied to this model.** If Cloudflare withdraws
 it or its free plan, the corpus has to be embedded again elsewhere.
 
+**Negative: the vector of a huge code block describes only its beginning**, and
+only the log says so.
+
+**Negative: changing provider means indexing again**, and Ollama is installed and
+started by hand.
+
 **Unverified:**
 
+- Cloudflare's request and response shapes. The model page's examples send
+  `{"text": [...]}`, which its synchronous schema does not list, and no schema
+  shows the synchronous response. No real call has been made.
+- That `truncate_inputs` and Ollama's `truncate` shorten a long text as read.
+- That the two runtimes give the same vectors.
 - Retrieval quality on this corpus and in Spanish is unmeasured.
-- What `bge-m3` does with a chunk over its input limit, truncating or refusing, has
-  not been checked. Code blocks are never split, so the adapter's proposal has to
-  settle it.
