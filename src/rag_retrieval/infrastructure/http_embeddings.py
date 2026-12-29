@@ -17,6 +17,7 @@ from http.client import HTTPException
 from typing import IO
 from urllib.parse import urlsplit
 
+from rag_retrieval.domain.errors import AnswerUnavailable, UnavailableReason
 from rag_retrieval.domain.values import Embedding
 
 DIMENSIONS = 1024
@@ -37,6 +38,20 @@ class EmbeddingError(Exception):
 
 class _TemporaryError(Exception):
     """A failure worth another attempt."""
+
+
+class _QuestionNotEmbeddedError(EmbeddingError, AnswerUnavailable):
+    """An `EmbeddingError` a person is waiting on, so it also says why."""
+
+    def __init__(self, error: EmbeddingError) -> None:
+        """Keep the message, and call a failure that was retried temporary."""
+        AnswerUnavailable.__init__(
+            self,
+            UnavailableReason.TEMPORARILY_UNAVAILABLE
+            if isinstance(error.__cause__, _TemporaryError)
+            else UnavailableReason.PROVIDER_ERROR,
+        )
+        self.args = error.args
 
 
 class _NoRedirects(urllib.request.HTTPRedirectHandler):
@@ -93,7 +108,10 @@ class HttpEmbeddings(ABC):
 
     def embed_question(self, question: str) -> Embedding:
         """Return the question's embedding; `bge-m3` needs no instruction."""
-        [embedding] = self._embed([question], _QUESTION_RETRY_DELAYS_SECONDS)
+        try:
+            [embedding] = self._embed([question], _QUESTION_RETRY_DELAYS_SECONDS)
+        except EmbeddingError as error:
+            raise _QuestionNotEmbeddedError(error) from error
         return embedding
 
     @abstractmethod

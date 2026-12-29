@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 
+from rag_retrieval.domain.errors import AnswerUnavailable, UnavailableReason
 from rag_retrieval.domain.ports import EmbeddingProvider
 from rag_retrieval.infrastructure.http_embeddings import EmbeddingError
 from rag_retrieval.infrastructure.ollama_embeddings import OllamaEmbeddings
@@ -266,6 +267,27 @@ def test_a_very_long_text_is_sent_whole_and_logged_without_it(
     [record] = caplog.records
     assert vars(record)["characters"] == 20_001
     assert "zzz" not in record.getMessage()
+
+
+@pytest.mark.parametrize(
+    ("reply", "reason"),
+    [
+        (Reply(429), UnavailableReason.TEMPORARILY_UNAVAILABLE),
+        (Reply(503), UnavailableReason.TEMPORARILY_UNAVAILABLE),
+        (Reply(401), UnavailableReason.PROVIDER_ERROR),
+        (Reply(body=b"not json"), UnavailableReason.PROVIDER_ERROR),
+    ],
+)
+def test_a_question_that_cannot_be_embedded_says_the_answer_is_unavailable(
+    server: Server, make: Make, reply: Reply, reason: UnavailableReason
+) -> None:
+    server.replies = [reply]
+
+    with pytest.raises(AnswerUnavailable) as raised:
+        make().embed_question("q")
+
+    assert raised.value.reason is reason
+    assert isinstance(raised.value, EmbeddingError)
 
 
 @pytest.mark.parametrize("url", ["file:///etc", "ollama.example", ""])

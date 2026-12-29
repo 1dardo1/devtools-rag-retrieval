@@ -27,7 +27,7 @@ _METADATA = DocumentMetadata(source_library="fastapi", doc_type="guide")
 
 
 class _Service:
-    def __init__(self, limit: int = 5) -> None:
+    def __init__(self, limit: int = 5, budget: int = 24_000) -> None:
         self.source = InMemoryContentSource()
         self.store = InMemoryVectorStore()
         self.llm = RecordingLLM()
@@ -35,7 +35,7 @@ class _Service:
         self._index = IndexDocument(
             self.source, ParagraphChunker(), embeddings, self.store
         )
-        self.answer_query = AnswerQuery(embeddings, self.store, self.llm, limit)
+        self.answer_query = AnswerQuery(embeddings, self.store, self.llm, limit, budget)
 
     def index(
         self, number: int, text: str, collection_id: CollectionId = _COLLECTION
@@ -88,3 +88,44 @@ def test_only_the_collection_asked_about_grounds_the_answer() -> None:
     answer = service.answer_query.execute(Query("What?", _COLLECTION))
 
     assert [hit.chunk.document_id for hit in answer.grounded_on] == [mine]
+
+
+def test_a_passage_over_what_is_left_of_the_budget_is_left_out_whole() -> None:
+    service = _Service(budget=10)
+    # Nearest in length to the question first: 5, 7, then 3 characters.
+    service.index(10, "aaaaa\n\nbbbbbbb\n\nccc")
+
+    answer = service.answer_query.execute(Query("What?", _COLLECTION))
+
+    assert [hit.chunk.text for hit in answer.grounded_on] == ["aaaaa", "ccc"]
+    assert service.llm.asked == [("What?", answer.grounded_on)]
+
+
+def test_passages_that_fill_the_budget_exactly_all_go() -> None:
+    service = _Service(budget=8)
+    service.index(10, "aaaaa\n\nccc")
+
+    answer = service.answer_query.execute(Query("What?", _COLLECTION))
+
+    assert len(answer.grounded_on) == 2
+
+
+def test_the_model_is_not_asked_when_no_passage_fits() -> None:
+    service = _Service(budget=2)
+    service.index(10, "aaaaa")
+
+    answer = service.answer_query.execute(Query("What?", _COLLECTION))
+
+    assert not service.llm.asked
+    assert answer == Answer("The corpus does not cover this question.", ())
+
+
+def test_the_budget_is_24000_characters_unless_said() -> None:
+    service = _Service()
+    service.index(10, "a" * 24_000 + "\n\nb")
+
+    answer = AnswerQuery(
+        LengthEmbeddings(), service.store, service.llm, limit=5
+    ).execute(Query("What?", _COLLECTION))
+
+    assert [len(hit.chunk.text) for hit in answer.grounded_on] == [1]
