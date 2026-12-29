@@ -27,7 +27,10 @@ on 2026-12-29.
 ## Decision
 
 - `QUERY_COLLECTION_ID` is configuration. The request carries only the question.
-- A question has 1 to 500 characters, in a body of at most 4 KB.
+- A question has 1 to 500 characters, in a body of at most 4 KB that has to
+  arrive within 10 seconds (`408`).
+- The server takes at most about 100 open connections or requests at once
+  (uvicorn's `limit_concurrency`); beyond, it answers a plain-text `503`.
 - 5 accepted questions a minute and 100 a day (UTC), and at most 2 in progress,
   all counted in memory. No access key and no CORS headers.
 - The system message tells the model to answer only from the passages and to
@@ -45,6 +48,9 @@ and the id of the corpus stays private.
 **Negative: one abuser can use up everyone's quota**, and the demo then stops
 until 00:00 UTC.
 
+**Negative: about 100 idle connections can shut everyone out**, `/health`
+included, because nothing limits how long the headers may take.
+
 **Negative: the daily cap is soft.** The counters restart with the process; the
 hard stop is Cloudflare's.
 
@@ -53,5 +59,5 @@ hard stop is Cloudflare's.
 **Negative: prompt injection is reduced, not removed.** A planted document can
 still make an answer wrong or add a bad link.
 
-**Guesses, unmeasured:** the limits, and about 80 neurons for a worst-case
+**Guesses, unmeasured:** the limits, the 10 seconds, the 100, and about 80 neurons for a worst-case
 question.

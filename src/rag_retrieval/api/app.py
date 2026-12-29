@@ -5,10 +5,9 @@ the question, the answer or the text of an error.
 """
 
 import logging
-import math
 import time
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from http import HTTPStatus
 
 from fastapi import FastAPI, Request
@@ -17,6 +16,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 from starlette.exceptions import HTTPException
 
+from rag_retrieval.api.body_limit import BodyLimit
+from rag_retrieval.api.limits import Limits, Refusal, seconds_to_midnight
 from rag_retrieval.api.schemas import QueryRequest, QueryResponse, to_response
 from rag_retrieval.application.answer_query import AnswerQuery
 from rag_retrieval.domain.errors import AnswerUnavailable, UnavailableReason
@@ -24,6 +25,8 @@ from rag_retrieval.domain.values import CollectionId, Query
 from rag_retrieval.observability import collected_fields
 
 _log = logging.getLogger("rag_retrieval.api")
+
+_MAX_BODY_BYTES = 4096
 
 _REFUSALS = {
     UnavailableReason.ALLOWANCE_SPENT: (
@@ -50,6 +53,8 @@ def create_app(
     app = FastAPI(title="devtools-rag retrieval")
     app.add_exception_handler(RequestValidationError, _invalid_request)
     app.add_exception_handler(HTTPException, _http_error)
+    app.add_middleware(BodyLimit, max_bytes=_MAX_BODY_BYTES)
+    limits = Limits(now)
 
     @app.get("/health")
     def health() -> dict[str, str]:
@@ -57,6 +62,15 @@ def create_app(
 
     @app.post("/query", response_model=QueryResponse)
     def query(body: QueryRequest) -> JSONResponse:
+        refusal = limits.admit()
+        if refusal is not None:
+            return _refused(refusal)
+        try:
+            return answer(body)
+        finally:
+            limits.release()
+
+    def answer(body: QueryRequest) -> JSONResponse:
         started = time.monotonic()
         headers: dict[str, str] = {}
         sources = 0
@@ -72,7 +86,7 @@ def create_app(
                 content = {"code": error.reason.value, "detail": detail}
                 failure = {"code": error.reason.value}
                 if error.reason is UnavailableReason.ALLOWANCE_SPENT:
-                    headers["Retry-After"] = str(_seconds_to_midnight(now()))
+                    headers["Retry-After"] = str(seconds_to_midnight(now()))
             except Exception as error:
                 # Anything else is a defect; the line still has to be written.
                 status = HTTPStatus.INTERNAL_SERVER_ERROR
@@ -91,6 +105,27 @@ def create_app(
         return JSONResponse(content, status_code=status, headers=headers)
 
     return app
+
+
+def _refused(refusal: Refusal) -> JSONResponse:
+    """Log and answer a question that was not accepted."""
+    _log.info(
+        "question",
+        extra={
+            "status": int(refusal.status),
+            "duration_seconds": 0.0,
+            "sources": 0,
+            "code": refusal.code,
+        },
+    )
+    headers: dict[str, str] = {}
+    if refusal.retry_after is not None:
+        headers["Retry-After"] = str(refusal.retry_after)
+    return JSONResponse(
+        {"code": refusal.code, "detail": refusal.detail},
+        status_code=refusal.status,
+        headers=headers,
+    )
 
 
 def _invalid_request(
@@ -116,10 +151,3 @@ async def _http_error(request: Request, exc: Exception) -> Response:
     if exc.status_code == HTTPStatus.BAD_REQUEST:
         return _invalid_request(request, exc)
     return await http_exception_handler(request, exc)
-
-
-def _seconds_to_midnight(now: datetime) -> int:
-    """Count the seconds to 00:00 UTC, when the free allowance renews."""
-    today = now.astimezone(UTC)
-    midnight = today.replace(hour=0, minute=0, second=0, microsecond=0)
-    return math.ceil((midnight + timedelta(days=1) - today).total_seconds())
