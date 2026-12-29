@@ -8,9 +8,9 @@
 - **Not in scope:** any adapter, model, vector store, LLM provider or chunking
   algorithm (Phase 9), and the result events (a contracts ADR, later).
 
-## Why this comes first
+## What is being built, and why this way
 
-The use cases say what the service does. The ports say what it needs from outside,
+The Phase 8 domain types, five ports and two use cases, with their tests. The use cases say what the service does. The ports say what it needs from outside,
 in its own words. Writing both against fakes settles the shape while changing it is
 free, and before choosing anything that costs money or memory.
 
@@ -18,6 +18,27 @@ free, and before choosing anything that costs money or memory.
 inversion. In C# or Java terms: each `Protocol` is an interface, each use case is an
 application service that receives its interfaces through the constructor, and each
 fake is a hand-written test implementation.
+
+**The trade-off:** more types and interfaces before anything useful runs. It makes
+swapping the model or the vector store a change to one adapter. It makes hard
+whatever a port did not foresee, such as streaming or filtering, because the
+signature, its fake and its callers then change together.
+
+## Files
+
+All new unless marked:
+
+- `src/rag_retrieval/domain/`: `__init__.py`, `values.py`, `entities.py`,
+  `ports.py`.
+- `src/rag_retrieval/application/`: `__init__.py`, `index_document.py`,
+  `answer_query.py`.
+- `tests/unit/domain/` and `tests/unit/application/` (fakes and tests).
+- Modified: `pyproject.toml`, only if a fake or constructor trips `ARG001`,
+  `ARG002` or `D107` (retrieval ADR 0002 leaves those exemptions to the pull
+  request that first needs them); `CLAUDE.md`, "Current phase".
+- New: `docs/adr/` records for the decisions below that are expensive to reverse.
+
+No dependency is added.
 
 ## Domain
 
@@ -33,12 +54,14 @@ fake is a hand-written test implementation.
 | `Answer` | value object | the text and the chunks it was grounded on |
 | `Embedding` | value object | a non-empty tuple of floats |
 
-The domain defines its own types and does not import `rag_contracts`: the Phase 9
-consumer translates `DocumentIngested` into the command below. `doc_type` is a
-string, never a closed enum, as contracts ADR 0007 requires.
+`library_version` and `source_url` are optional. The domain defines its own types
+and does not import `rag_contracts` (decision 6). `doc_type` is a string, never a
+closed enum, as contracts ADR 0007 requires, and `source_url` is text that may not
+be a usable URL. `ARCHITECTURE.md` lists `Query` among the entities; it is a value
+object here because nothing gives it an identity.
 
 A chunk is identified by `(document_id, position)`, so indexing the same document
-again overwrites instead of duplicating.
+again does not duplicate it.
 
 ## Ports
 
@@ -73,6 +96,16 @@ class LLMClient(Protocol):
     def answer(self, question: str, passages: Sequence[RetrievedChunk]) -> str: ...
 ```
 
+The port docstrings state the rules a signature cannot:
+
+- `split` never splits a fenced code block, and returns nothing for blank text.
+- `embed_passages` returns one embedding per text, in the same order.
+- `store` replaces every chunk already held for that document, so a retry after a
+  partial write leaves no leftover chunks.
+- `contains` is true only after every chunk is written. How an adapter guarantees
+  that is a Phase 9 decision.
+- `search` returns only chunks of the query's collection, best first.
+
 `DocumentContentSource` is not in the roadmap's list of four. It is needed because
 the content is fetched over HTTP (contracts ADR 0010). `embed_question` is separate
 because some embedding models treat questions and passages differently. `search`
@@ -90,18 +123,22 @@ vector.
 5. Split. No chunks: return `EMPTY`.
 6. Embed, then `store`. Return `INDEXED`.
 
-Permanent failures are returned as outcomes, so the consumer can acknowledge and
-report them. Temporary failures (a timeout, a `5xx`, a store that is down) are
-exceptions, so the entry is not acknowledged and is delivered again.
+Publishing the result event (contracts ADR 0011) and acknowledging the entry
+belong to the Phase 9 consumer, in that order. `ALREADY_INDEXED` is a success and
+is reported like `INDEXED`: a crash between `store` and the report leads there on
+redelivery, and skipping it would leave the document `pending` for ever.
 
-`contains` must be true only after every chunk is written. How an adapter
-guarantees that is a Phase 9 decision, and the port's docstring states the rule.
-
-**`AnswerQuery`**: embed the question, `search`, and ask the LLM. **If the search
-returns nothing, the LLM is not called** and the answer says that the corpus does
-not cover it. This costs nothing and cannot invent.
+**`AnswerQuery`**: embed the question, `search`, and ask the LLM. The number of
+chunks to ask for is passed to its constructor; the value is Phase 9's. **If the
+search returns nothing, the LLM is not called** and the answer says that the corpus
+does not cover it. This catches only an empty result. A vector search usually
+returns the nearest chunks however far they are, so a score threshold is left to
+Phases 9 and 11.
 
 ## Decisions to approve
+
+Approving this proposal also approves creating the `domain/` layer and the port
+signatures above (`COLLABORATION.md` section 4).
 
 ### 1. Ports and use cases are synchronous (recommended)
 
@@ -136,16 +173,43 @@ store, and a second one could disagree with the index after a crash.
 the use case. The cost of the choice: comparing prompts in Phase 11 means varying
 the adapter.
 
+### 6. The domain defines its own types
+
+**Rejected: using `rag_contracts.events.DocumentIngested` and its metadata model in
+the domain.** It saves a translation, but makes the domain import Pydantic and a
+wire schema (principle 2), so a change on the wire would reach the use cases.
+These are internal types, not a second definition of the event.
+
+### 7. Permanent failures are outcomes, temporary ones are exceptions
+
+This adopts for the use case what ADR 0010 only recommends to Phase 9: a missing
+document and a hash mismatch are not retried. A timeout, a `5xx` or a store that is
+down raises, so the entry is not acknowledged and is delivered again. Backoff, and
+what stops an entry that always fails from being retried for ever, are Phase 9's.
+
+**Rejected: an exception for every failure.** The consumer would have to know which
+exception classes are permanent, and forgetting one means an endless retry.
+
+### 8. Documents are read as UTF-8 text
+
+Ingestion stores no encoding or media type (ADR 0010), so the service must assume
+one. Anything else is `NOT_TEXT`, a permanent failure.
+
+**Rejected: guessing the encoding.** It needs a dependency or a heuristic, and a
+wrong guess indexes garbage without any error.
+
 ## Tests
 
 In-memory fakes for the five ports. Every outcome of `IndexDocument`; a second run
 of the same document fetches nothing; `AnswerQuery` end to end; no LLM call when
-nothing is retrieved; a guard that `domain/` imports only the standard library.
+nothing is retrieved; a guard that `domain/` imports only the standard library and
+`rag_retrieval.domain`. The chunker's code block rule is tested in Phase 9, against
+the real adapter.
 
 ## Order of work, once approved
 
-Three pull requests, each under 400 lines: the domain types, then the ports with
-`IndexDocument`, then `AnswerQuery`.
+The ADRs first, then three pull requests, each under 400 lines: the domain types,
+then the ports with `IndexDocument`, then `AnswerQuery`.
 
 ## Questions
 
