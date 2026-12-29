@@ -1,0 +1,274 @@
+"""The embedding adapters, against a real HTTP server on this machine."""
+
+import json
+import logging
+import socket
+import threading
+from collections.abc import Callable, Iterator, Sequence
+from dataclasses import dataclass, field
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
+
+import pytest
+
+from rag_retrieval.domain.ports import EmbeddingProvider
+from rag_retrieval.infrastructure.http_embeddings import EmbeddingError
+from rag_retrieval.infrastructure.ollama_embeddings import OllamaEmbeddings
+
+PROVIDERS = ["ollama"]
+
+
+def vector(first: float) -> list[float]:
+    return [first] + [0.0] * 1023
+
+
+@dataclass(frozen=True)
+class Request:
+    path: str
+    authorization: str | None
+    body: Any
+
+
+@dataclass(frozen=True)
+class Reply:
+    status: int = 200
+    body: bytes | None = None
+    """`None` answers with one vector per text, its first value the text's length."""
+    headers: dict[str, str] = field(default_factory=dict)
+    stalls: bool = False
+
+
+@dataclass
+class Server:
+    url: str
+    replies: list[Reply] = field(default_factory=list)
+    requests: list[Request] = field(default_factory=list)
+    release: threading.Event = field(default_factory=threading.Event)
+
+
+def _answer(body: Any) -> bytes:
+    vectors = [vector(len(text)) for text in body["input"]]
+    return json.dumps({"embeddings": vectors}).encode()
+
+
+@pytest.fixture
+def server(monkeypatch: pytest.MonkeyPatch) -> Iterator[Server]:
+    # A proxy configured on the machine must not stand between test and server.
+    monkeypatch.setenv("no_proxy", "127.0.0.1")
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            script.requests.append(
+                Request(self.path, self.headers["Authorization"], body)
+            )
+            at = min(len(script.requests), len(script.replies)) - 1
+            reply = script.replies[at] if script.replies else Reply()
+            if reply.stalls:
+                script.release.wait(timeout=10)
+                return
+            content = _answer(body) if reply.body is None else reply.body
+            self.send_response(reply.status)
+            for name, value in reply.headers.items():
+                self.send_header(name, value)
+            self.send_header("Content-Length", str(len(content)))
+            self.end_headers()
+            self.wfile.write(content)
+
+        def log_message(self, *args: object) -> None:
+            pass
+
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    script = Server(f"http://127.0.0.1:{httpd.server_port}")
+    thread = threading.Thread(target=httpd.serve_forever, args=(0.01,), daemon=True)
+    thread.start()
+    yield script
+    script.release.set()
+    httpd.shutdown()
+    httpd.server_close()
+
+
+type Make = Callable[..., EmbeddingProvider]
+
+
+def _make(provider: str, url: str) -> Make:
+    def make(
+        sleep: Callable[[float], None] = lambda _: None, timeout: float = 5.0
+    ) -> EmbeddingProvider:
+        return OllamaEmbeddings(url, timeout=timeout, sleep=sleep)
+
+    return make
+
+
+@pytest.fixture(params=PROVIDERS)
+def make(request: pytest.FixtureRequest, server: Server) -> Make:
+    return _make(request.param, server.url)
+
+
+def _texts(body: Any) -> Sequence[str]:
+    texts: Sequence[str] = body.get("text", body.get("input"))
+    return texts
+
+
+def test_passages_come_back_in_order_in_batches_of_32(
+    server: Server, make: Make
+) -> None:
+    texts = ["x" * n for n in range(1, 71)]
+
+    embeddings = make().embed_passages(texts)
+
+    assert [e.values[0] for e in embeddings] == list(range(1, 71))
+    assert [len(_texts(r.body)) for r in server.requests] == [32, 32, 6]
+
+
+def test_no_passages_means_no_request(server: Server, make: Make) -> None:
+    assert make().embed_passages([]) == []
+    assert server.requests == []
+
+
+def test_a_question_is_embedded_as_one_text(server: Server, make: Make) -> None:
+    assert make().embed_question("abc").values == tuple(vector(3))
+    assert [_texts(r.body) for r in server.requests] == [["abc"]]
+
+
+def test_ollama_is_asked_with_truncation_and_no_token(server: Server) -> None:
+    _make("ollama", server.url)().embed_question("q")
+
+    [request] = server.requests
+    assert request.path == "/api/embed"
+    assert request.authorization is None
+    assert request.body == {"model": "bge-m3", "input": ["q"], "truncate": True}
+
+
+@pytest.mark.parametrize("failure", [Reply(429), Reply(500), Reply(503)])
+def test_a_temporary_failure_of_a_passage_batch_is_retried(
+    server: Server, make: Make, failure: Reply
+) -> None:
+    server.replies = [failure, failure, failure, Reply()]
+    sleeps: list[float] = []
+
+    assert len(make(sleeps.append).embed_passages(["a"])) == 1
+    assert sleeps == [1, 2, 4]
+
+
+def test_a_passage_batch_gives_up_after_three_retries(
+    server: Server, make: Make
+) -> None:
+    server.replies = [Reply(429)]
+    sleeps: list[float] = []
+
+    with pytest.raises(EmbeddingError):
+        make(sleeps.append).embed_passages(["a"])
+
+    assert len(server.requests) == 4
+    assert sleeps == [1, 2, 4]
+
+
+def test_a_question_is_retried_only_once(server: Server, make: Make) -> None:
+    server.replies = [Reply(503)]
+    sleeps: list[float] = []
+
+    with pytest.raises(EmbeddingError):
+        make(sleeps.append).embed_question("q")
+
+    assert len(server.requests) == 2
+    assert sleeps == [1]
+
+
+def test_a_timeout_is_retried(server: Server, make: Make) -> None:
+    server.replies = [Reply(stalls=True), Reply()]
+    sleeps: list[float] = []
+
+    make(sleeps.append, timeout=0.2).embed_question("q")
+
+    assert sleeps == [1]
+
+
+@pytest.mark.parametrize("provider", PROVIDERS)
+def test_a_refused_connection_is_retried(provider: str) -> None:
+    with socket.socket() as unused:
+        unused.bind(("127.0.0.1", 0))
+        port = unused.getsockname()[1]
+    sleeps: list[float] = []
+
+    with pytest.raises(EmbeddingError):
+        _make(provider, f"http://127.0.0.1:{port}")(sleeps.append).embed_passages("a")
+
+    assert sleeps == [1, 2, 4]
+
+
+@pytest.mark.parametrize("status", [400, 401, 403, 404, 408, 413])
+def test_any_other_refusal_raises_at_once(
+    server: Server, make: Make, status: int
+) -> None:
+    server.replies = [Reply(status)]
+    sleeps: list[float] = []
+
+    with pytest.raises(EmbeddingError, match=str(status)):
+        make(sleeps.append).embed_passages(["a"])
+
+    assert len(server.requests) == 1
+    assert sleeps == []
+
+
+def test_a_redirect_is_not_followed_so_the_token_stays(
+    server: Server, make: Make
+) -> None:
+    server.replies = [Reply(307, headers={"Location": "/elsewhere"}), Reply()]
+
+    with pytest.raises(EmbeddingError):
+        make().embed_question("q")
+
+    assert len(server.requests) == 1
+
+
+def _both(vectors: object) -> bytes:
+    """An answer either adapter reads the same vectors from."""
+    result = {"success": True, "result": {"data": vectors}, "embeddings": vectors}
+    return json.dumps(result).encode()
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b"not json",
+        b"[]",
+        b"{}",
+        _both(None),
+        _both([]),
+        _both([vector(1), vector(1)]),
+        _both([[1.0] * 1023]),
+        _both([["1"] * 1024]),
+        _both([[True] * 1024]),
+        _both([[float("nan")] * 1024]),
+        _both([1.0]),
+    ],
+)
+def test_an_answer_without_one_1024_vector_per_text_raises(
+    server: Server, make: Make, body: bytes
+) -> None:
+    server.replies = [Reply(body=body)]
+
+    with pytest.raises(EmbeddingError):
+        make().embed_question("q")
+
+    assert len(server.requests) == 1
+
+
+def test_a_very_long_text_is_sent_whole_and_logged_without_it(
+    server: Server, make: Make, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.WARNING)
+
+    make().embed_passages(["y" * 20_000, "z" * 20_001])
+
+    assert _texts(server.requests[0].body)[1] == "z" * 20_001
+    [record] = caplog.records
+    assert vars(record)["characters"] == 20_001
+    assert "zzz" not in record.getMessage()
+
+
+@pytest.mark.parametrize("url", ["file:///etc", "ollama.example", ""])
+def test_a_url_that_is_not_http_is_refused(url: str) -> None:
+    with pytest.raises(ValueError, match="http"):
+        OllamaEmbeddings(url)

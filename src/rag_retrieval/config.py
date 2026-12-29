@@ -1,4 +1,4 @@
-"""Settings, read from the environment. Retrieval ADRs 0010 and 0012."""
+"""Settings, read from the environment. Retrieval ADRs 0007, 0010 and 0012."""
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings
@@ -19,3 +19,9 @@ class QdrantSettings(BaseSettings):
 
     qdrant_url: str
     qdrant_api_key: SecretStr | None = None
+
+
+class OllamaSettings(BaseSettings):
+    """`OLLAMA_URL`. ADR 0007. Nothing reads it yet."""
+
+    ollama_url: str
