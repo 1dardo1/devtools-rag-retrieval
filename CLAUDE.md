@@ -152,8 +152,8 @@ CI's one job, `Lint, types, tests`, is green on `main`.
 - **The embedding and vector store proposals are approved** (2026-12-29; ADRs 0007
   and 0012). The Qdrant adapter is built (`infrastructure/qdrant_store.py`),
   tested against a server and never against a cluster, which does not exist yet.
-- **Next:** the Ollama and Cloudflare embedding adapters. The
-  Cloudflare one waits for one real call that confirms its request and answer.
+- The Ollama embedding adapter is built and has never been run against Ollama.
+- **Next:** the Cloudflare embedding adapter. It waits for one real call that confirms its request and answer.
   The command is wired when the consumer can publish results (ADR 0011).
 
 **Keep this section current.** It is the first thing a new session reads, and a
