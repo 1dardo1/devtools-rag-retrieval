@@ -65,11 +65,11 @@ anything older without a contracts release first.
 
 `rag_contracts` is declared as `dependencies = ["devtools-rag-contracts"]` and
 sourced in `[tool.uv.sources]` from
-`https://github.com/1dardo1/devtools-rag-contracts` at **tag `v0.3.0`**, the way
-ingestion declares it (its ADR 0026) and the way contracts ADR 0008 says a service
-pins it. **Never `v0.2.0`**: it has no `py.typed`, so `mypy --strict` refuses the
-import. Moving to a newer release is a change of the tag, in a pull request of
-its own.
+`https://github.com/1dardo1/devtools-rag-contracts` at **tag `v0.4.0`**, which has
+the indexing result events (first pinned at `v0.3.0`), the way ingestion declares
+it (its ADR 0026) and the way contracts ADR 0008 says a service pins it. **Never
+`v0.2.0`**: it has no `py.typed`, so `mypy --strict` refuses the import. Moving to
+a newer release is a change of the tag, in a pull request of its own.
 
 It arrived in its own pull request, after CI, so that a failure had one possible
 cause. `tests/unit/test_contracts_dependency.py` imports `DocumentIngested` from

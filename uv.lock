@@ -275,8 +275,8 @@ wheels = [
 
 [[package]]
 name = "devtools-rag-contracts"
-version = "0.3.0"
-source = { git = "https://github.com/1dardo1/devtools-rag-contracts?tag=v0.3.0#0c8ea9d4e926b5c51de5514e158e60e3ea76c0df" }
+version = "0.4.0"
+source = { git = "https://github.com/1dardo1/devtools-rag-contracts?tag=v0.4.0#ffd18d526538c546c7d419195b4a48b3a0ac10cc" }
 dependencies = [
     { name = "pydantic" },
 ]
@@ -303,7 +303,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "devtools-rag-contracts", git = "https://github.com/1dardo1/devtools-rag-contracts?tag=v0.3.0" },
+    { name = "devtools-rag-contracts", git = "https://github.com/1dardo1/devtools-rag-contracts?tag=v0.4.0" },
     { name = "pydantic-settings", specifier = ">=2.15.0" },
     { name = "qdrant-client", specifier = ">=1.21.0" },
     { name = "redis", specifier = ">=7.0.0" },
