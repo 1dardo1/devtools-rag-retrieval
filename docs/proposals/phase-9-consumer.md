@@ -2,8 +2,8 @@
 
 - **Status:** Approved by Carlos on 2026-12-29 with every recommended answer,
   changed for the deployment approved with it: a `--once` mode (decision 5).
-  Recorded in ADRs 0010 and 0011. The content fetch is written; the consumer and
-  the command are not.
+  Recorded in ADRs 0010 and 0011. The content fetch, the consumer and the command
+  are written. The command has no model adapters to wire yet.
 - **Date:** 2026-12-29
 - **Scope:** `ARCHITECTURE.md` Phase 9, first part: reading `documents.events`,
   calling `IndexDocument`, and fetching content over HTTP (contracts ADR 0010).
