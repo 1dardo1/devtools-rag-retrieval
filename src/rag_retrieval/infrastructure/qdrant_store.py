@@ -1,4 +1,4 @@
-"""The vector store on Qdrant: one collection, one point per chunk. ADR 0012."""
+"""The vector store on Qdrant: one collection, hybrid search. ADR 0012."""
 
 import re
 from collections.abc import Sequence
@@ -8,12 +8,14 @@ from uuid import UUID, uuid5
 
 from qdrant_client import QdrantClient, models
 
-from rag_retrieval.domain.entities import Chunk, IndexedDocument
-from rag_retrieval.domain.values import DocumentId, Embedding
+from rag_retrieval.domain.entities import Chunk, IndexedDocument, RetrievedChunk
+from rag_retrieval.domain.values import DocumentId, DocumentMetadata, Embedding, Query
 
 _VECTOR = "dense"
 _SIZE = 1024
 _UPSERT_SIZE = 64
+# A guess, per search, before the two lists are merged.
+_CANDIDATES = 20
 # What can go in a header: printable ASCII, no spaces.
 _HEADER_VALUE = re.compile(r"[!-~]+")
 
@@ -78,7 +80,7 @@ def _matching(key: str, value: UUID) -> models.Filter:
 
 
 class QdrantVectorStore:
-    """The writing half of a `VectorStore`, in one Qdrant collection."""
+    """A `VectorStore` in one Qdrant collection, one point per chunk."""
 
     def __init__(self, client: QdrantClient, collection: str) -> None:
         """Take the client and the collection's name."""
@@ -145,6 +147,36 @@ class QdrantVectorStore:
                 self._collection, points[start : start + _UPSERT_SIZE], wait=True
             )
 
+    def search(
+        self, query: Query, embedding: Embedding, limit: int
+    ) -> Sequence[RetrievedChunk]:
+        """Search by meaning and by words, and merge the two by rank."""
+        of_collection = _matching("collection_id", query.collection_id.value)
+        by_meaning = models.Prefetch(
+            query=list(embedding.values),
+            using=_VECTOR,
+            filter=of_collection,
+            limit=_CANDIDATES,
+        )
+        by_words = models.Prefetch(
+            query=models.TextQuery(text=query.question),
+            using="text",
+            filter=of_collection,
+            limit=_CANDIDATES,
+            # How rare a word is, is counted within the collection alone.
+            params=models.SearchParams(
+                idf=models.IdfCorpusParams(corpus=of_collection)
+            ),
+        )
+        response = self._client.query_points(
+            self._collection,
+            prefetch=[by_meaning, by_words],
+            query=models.FusionQuery(fusion=models.Fusion.RRF),
+            limit=limit,
+            with_payload=True,
+        )
+        return [_hit(point) for point in response.points]
+
 
 def _point(
     document: IndexedDocument, chunk: Chunk, embedding: Embedding
@@ -167,3 +199,16 @@ def _point(
             "chunk_count": document.chunk_count,
         },
     )
+
+
+def _hit(point: models.ScoredPoint) -> RetrievedChunk:
+    payload = point.payload or {}
+    document_id = DocumentId(UUID(payload["document_id"]))
+    metadata = DocumentMetadata(
+        source_library=payload["source_library"],
+        doc_type=payload["doc_type"],
+        library_version=payload["library_version"],
+        source_url=payload["source_url"],
+    )
+    chunk = Chunk(document_id, payload["position"], payload["text"])
+    return RetrievedChunk(chunk, metadata, point.score)

@@ -8,12 +8,14 @@ import pytest
 from qdrant_client import QdrantClient, models
 
 from rag_retrieval.domain.entities import Chunk, IndexedDocument
+from rag_retrieval.domain.ports import VectorStore
 from rag_retrieval.domain.values import (
     CollectionId,
     ContentHash,
     DocumentId,
     DocumentMetadata,
     Embedding,
+    Query,
 )
 from rag_retrieval.infrastructure.qdrant_store import (
     QdrantVectorStore,
@@ -64,6 +66,13 @@ def put(
     )
     store.store(document, chunks, vectors or [embedding(1.0)] * len(chunks))
     return document_id
+
+
+def found(
+    store: VectorStore, question: str, collection: CollectionId, limit: int = 10
+) -> list[str]:
+    hits = store.search(Query(question, collection), embedding(1.0), limit)
+    return [hit.chunk.text for hit in hits]
 
 
 def texts_held(client: QdrantClient, name: str) -> set[str]:
@@ -144,6 +153,62 @@ def test_a_point_carries_its_chunk_and_the_documents_metadata(
         "content_hash": "0" * 64,
         "chunk_count": 1,
     }
+
+
+@pytest.mark.integration
+def test_nothing_of_another_collection_is_returned(store: QdrantVectorStore) -> None:
+    mine, theirs = CollectionId(uuid4()), CollectionId(uuid4())
+    put(store, ["mine about model_validate"], mine)
+    put(store, ["theirs about model_validate"], theirs)
+
+    assert found(store, "model_validate", mine) == ["mine about model_validate"]
+    assert found(store, "model_validate", CollectionId(uuid4())) == []
+
+
+@pytest.mark.integration
+def test_an_exact_identifier_is_found_that_meaning_alone_misses(
+    store: QdrantVectorStore,
+) -> None:
+    collection = CollectionId(uuid4())
+    near = [f"prose number {n}" for n in range(30)]
+    put(store, near, collection, [embedding(1.0, n / 100) for n in range(30)])
+    # The farthest of all by meaning: outside the dense search's 20 candidates.
+    put(store, ["call model_validate here"], collection, [embedding(-1.0)])
+
+    assert "call model_validate here" in found(store, "model_validate", collection)
+    assert "call model_validate here" not in found(store, "zzz", collection, 31)[:20]
+
+
+@pytest.mark.integration
+def test_the_best_match_on_both_counts_comes_first_and_the_limit_holds(
+    store: QdrantVectorStore,
+) -> None:
+    collection = CollectionId(uuid4())
+    put(
+        store,
+        ["validators", "serializers", "fields"],
+        collection,
+        [embedding(1.0), embedding(0.5, 0.5), embedding(0.0, 1.0)],
+    )
+
+    assert found(store, "validators", collection, 2) == ["validators", "serializers"]
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    "metadata", [METADATA, DocumentMetadata("uv", "reference", None, None)]
+)
+def test_a_hit_carries_its_chunk_metadata_and_score(
+    store: QdrantVectorStore, metadata: DocumentMetadata
+) -> None:
+    collection = CollectionId(uuid4())
+    document_id = put(store, ["text"], collection, metadata=metadata)
+
+    [hit] = store.search(Query("text", collection), embedding(1.0), 5)
+
+    assert hit.chunk == Chunk(document_id, 0, "text")
+    assert hit.metadata == metadata
+    assert hit.score > 0
 
 
 @pytest.mark.integration
