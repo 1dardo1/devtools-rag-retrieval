@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 
 _RESERVED = frozenset(
     vars(logging.LogRecord("", 0, "", 0, "", (), None)),
-) | {"message", "asctime"}
+) | {"message", "asctime", "color_message"}
 
 # What an adapter learned that belongs in the caller's log line.
 _fields: ContextVar[dict[str, object] | None] = ContextVar("fields", default=None)
