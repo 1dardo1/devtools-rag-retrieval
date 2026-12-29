@@ -56,4 +56,23 @@ class InMemoryVectorStore:
     def search(
         self, query: Query, embedding: Embedding, limit: int
     ) -> Sequence[RetrievedChunk]:
-        raise NotImplementedError
+        """Nearest first, by how close the two lengths are."""
+        asked = embedding.values[0]
+        found = [
+            RetrievedChunk(chunk, document.metadata, -abs(held.values[0] - asked))
+            for document_id, document in self.documents.items()
+            if document.collection_id == query.collection_id
+            for chunk, held in self.entries[document_id]
+        ]
+        return sorted(found, key=lambda hit: hit.score, reverse=True)[:limit]
+
+
+class RecordingLLM:
+    """Answers with a fixed text and keeps what it was asked."""
+
+    def __init__(self) -> None:
+        self.asked: list[tuple[str, tuple[RetrievedChunk, ...]]] = []
+
+    def answer(self, question: str, passages: Sequence[RetrievedChunk]) -> str:
+        self.asked.append((question, tuple(passages)))
+        return "the model's answer"
