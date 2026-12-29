@@ -9,13 +9,14 @@ requires-python = ">=3.14"
 license = { file = "LICENSE" }
 # The event schema lives in `devtools-rag-contracts` and nowhere else, and is
 # pinned by tag in `[tool.uv.sources]` below, which is how contracts ADR 0008 says
-# a service pins it. Never `v0.2.0`: it has no `py.typed`. Qdrant, Redis,
-# embedding and LLM clients arrive with the phases that write their adapters.
-# Retrieval ADR 0002.
+# a service pins it. Never `v0.2.0`: it has no `py.typed`. Clients arrive with the
+# phases that write their adapters. Retrieval ADR 0002.
 # `redis` and `pydantic-settings`: retrieval ADR 0010, at ingestion's floors.
+# `qdrant-client`: ADR 0012; 1.21 knows the server's BM25 text queries.
 dependencies = [
     "devtools-rag-contracts",
     "pydantic-settings>=2.15.0",
+    "qdrant-client>=1.21.0",
     "redis>=7.0.0",
 ]
 
@@ -40,8 +41,8 @@ dev = [
     "mypy>=2.3.1",
     "pytest>=8.4.2",
     "ruff>=0.16.5",
-    # A real Redis for the consumer's tests. Retrieval ADR 0010.
-    "testcontainers[redis]>=4.15.0",
+    # A real Redis and Qdrant for the adapters' tests. ADRs 0010 and 0012.
+    "testcontainers[qdrant,redis]>=4.15.0",
 ]
 
 # Retrieval ADR 0002 records where this toolchain differs from the ingestion

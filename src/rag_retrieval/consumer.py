@@ -1,9 +1,9 @@
 """The consumer's command: `python -m rag_retrieval.consumer [--once]`.
 
-The composition root. It wires Redis, the content fetch and the chunker. There
-is no adapter yet for `EmbeddingProvider` or `VectorStore`, so whoever calls
-`main` supplies them, and run as a command it refuses to consume: indexing into
-memory would acknowledge documents and then forget them.
+The composition root. It wires Redis, the content fetch and the chunker. No
+adapter for `EmbeddingProvider` or `VectorStore` is wired, so whoever calls
+`main` supplies them, and run as a command it refuses to consume: it publishes no
+result events yet, and ADR 0011 keeps it off the stream until it does.
 
 Exit status: 0 the stream was drained, 1 Redis failed, 2 bad configuration.
 """
@@ -44,7 +44,7 @@ def main(
         _log.error("missing or invalid settings", extra={"settings": names})
         return 2
     if models is None:
-        _log.error("no embedding provider or vector store adapter exists yet")
+        _log.error("no embedding provider or vector store is wired yet")
         return 2
     embeddings, store = models
     try:
