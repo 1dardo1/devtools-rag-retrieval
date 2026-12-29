@@ -76,3 +76,16 @@ class RecordingLLM:
     def answer(self, question: str, passages: Sequence[RetrievedChunk]) -> str:
         self.asked.append((question, tuple(passages)))
         return "the model's answer"
+
+
+class RecordingReporter:
+    """Keeps what was reported: `None` for indexed, else the reason."""
+
+    def __init__(self) -> None:
+        self.reports: list[tuple[DocumentId, str | None]] = []
+
+    def indexed(self, document_id: DocumentId) -> None:
+        self.reports.append((document_id, None))
+
+    def failed(self, document_id: DocumentId, reason: str) -> None:
+        self.reports.append((document_id, reason))

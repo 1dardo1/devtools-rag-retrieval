@@ -1,8 +1,9 @@
 """Read `documents.events` with a consumer group and index what it announces.
 
-The inbound adapter: it translates a stream entry into domain types and calls
-`IndexDocument`. When an entry is acknowledged, and when it is tried again, is
-retrieval ADR 0010. It publishes nothing: there are no result events yet here.
+The inbound adapter: it translates a stream entry into domain types, calls
+`IndexDocument` and reports the outcome. When an entry is acknowledged, and when
+it is tried again, is retrieval ADR 0010. The report comes before the
+acknowledgement (contracts ADR 0011).
 """
 
 import json
@@ -16,7 +17,8 @@ from redis.backoff import NoBackoff
 from redis.exceptions import RedisError, ResponseError
 from redis.retry import Retry
 
-from rag_retrieval.application.index_document import IndexDocument
+from rag_retrieval.application.index_document import IndexDocument, IndexOutcome
+from rag_retrieval.domain.ports import IndexingReporter
 from rag_retrieval.domain.values import (
     CollectionId,
     ContentHash,
@@ -36,6 +38,16 @@ _CONNECT_TIMEOUT_SECONDS = 2.0
 _FIRST_WAIT_SECONDS = 5
 _LONGEST_WAIT_SECONDS = 300
 _SCHEMA_VERSION = 1
+# `None` means searchable. The strings are the wire's (contracts ADR 0012), not
+# the members' names. A test holds that every outcome is here.
+_FAILURE_REASONS: dict[IndexOutcome, str | None] = {
+    IndexOutcome.INDEXED: None,
+    IndexOutcome.ALREADY_INDEXED: None,
+    IndexOutcome.CONTENT_NOT_FOUND: "content_not_found",
+    IndexOutcome.HASH_MISMATCH: "hash_mismatch",
+    IndexOutcome.NOT_TEXT: "not_text",
+    IndexOutcome.EMPTY: "empty_document",
+}
 
 _log = logging.getLogger(__name__)
 
@@ -82,12 +94,14 @@ class StreamConsumer:
         self,
         client: redis.Redis,
         index: IndexDocument,
+        reporter: IndexingReporter,
         sleep: Callable[[float], None] = time.sleep,
         block_milliseconds: int = _BLOCK_MILLISECONDS,
     ) -> None:
-        """Take the Redis client and the use case each event is handed to."""
+        """Take the client, the use case each event goes to, and who is told."""
         self._client = client
         self._index = index
+        self._reporter = reporter
         self._sleep = sleep
         self._block_milliseconds = block_milliseconds
 
@@ -167,9 +181,10 @@ class StreamConsumer:
             self._acknowledge(entry_id)
             return True
         context["document_id"] = str(event.document_id)
+        document_id = DocumentId(event.document_id)
         try:
             outcome = self._index.execute(
-                DocumentId(event.document_id),
+                document_id,
                 CollectionId(event.collection_id),
                 ContentHash(event.content_hash),
                 DocumentMetadata(
@@ -185,10 +200,23 @@ class StreamConsumer:
             context["error"] = type(error).__name__
             _log.error("indexing failed, entry left pending", extra=context)
             return False
-        self._acknowledge(entry_id)
         context["outcome"] = outcome.name.lower()
+        try:
+            self._report(document_id, outcome)
+        except Exception as error:
+            context["error"] = type(error).__name__
+            _log.error("reporting failed, entry left pending", extra=context)
+            return False
+        self._acknowledge(entry_id)
         _log.info("entry handled", extra=context)
         return True
+
+    def _report(self, document_id: DocumentId, outcome: IndexOutcome) -> None:
+        reason = _FAILURE_REASONS[outcome]
+        if reason is None:
+            self._reporter.indexed(document_id)
+        else:
+            self._reporter.failed(document_id, reason)
 
     def _acknowledge(self, entry_id: str) -> None:
         self._client.xack(STREAM_NAME, GROUP_NAME, entry_id)

@@ -57,6 +57,20 @@ class VectorStore(Protocol):
         """Return chunks of the query's collection only, best first."""
 
 
+class IndexingReporter(Protocol):
+    """Tells whoever owns a document what became of its indexing.
+
+    Only what trying again would not change is reported. Either method raises if
+    the report was not accepted, and may be called again for the same document.
+    """
+
+    def indexed(self, document_id: DocumentId) -> None:
+        """Report that the document is searchable."""
+
+    def failed(self, document_id: DocumentId, reason: str) -> None:
+        """Report that the document cannot be indexed, and why."""
+
+
 class LLMClient(Protocol):
     """A language model that answers from passages."""
 

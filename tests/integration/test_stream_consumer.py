@@ -12,6 +12,7 @@ from fakes import (
     InMemoryVectorStore,
     LengthEmbeddings,
     ParagraphChunker,
+    RecordingReporter,
 )
 from rag_contracts.events import EVENT_TYPE, STREAM_NAME
 
@@ -42,7 +43,10 @@ class Service:
         self.index = IndexDocument(
             self.source, ParagraphChunker(), LengthEmbeddings(), self.store
         )
-        self.consumer = StreamConsumer(client, self.index, sleep=self.sleeps.append)
+        self.reporter = RecordingReporter()
+        self.consumer = StreamConsumer(
+            client, self.index, self.reporter, sleep=self.sleeps.append
+        )
 
     def publish(self, **changes: object) -> tuple[DocumentId, bytes]:
         document_id = DocumentId(uuid.uuid4())
@@ -230,7 +234,9 @@ def test_the_long_running_mode_backs_off_and_retries(service: Service) -> None:
         if len(service.sleeps) == 8:
             service.source.failure = Stop()
 
-    consumer = StreamConsumer(service.client, service.index, sleep=sleep)
+    consumer = StreamConsumer(
+        service.client, service.index, service.reporter, sleep=sleep
+    )
 
     with pytest.raises(Stop):
         consumer.run_forever()
@@ -248,7 +254,11 @@ def test_the_wait_starts_again_after_a_clean_cycle(service: Service) -> None:
         service.source.failure = None
 
     consumer = StreamConsumer(
-        service.client, service.index, sleep=sleep, block_milliseconds=10
+        service.client,
+        service.index,
+        service.reporter,
+        sleep=sleep,
+        block_milliseconds=10,
     )
     read = service.client.xreadgroup
     idle = 0
@@ -282,7 +292,9 @@ def test_the_long_running_mode_survives_redis_being_unreachable(
             raise Stop
 
     with connect("redis://127.0.0.1:1/0") as unreachable:
-        consumer = StreamConsumer(unreachable, service.index, sleep=sleep)
+        consumer = StreamConsumer(
+            unreachable, service.index, service.reporter, sleep=sleep
+        )
 
         with pytest.raises(Stop):
             consumer.run_forever()
