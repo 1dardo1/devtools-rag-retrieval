@@ -8,7 +8,7 @@ from collections.abc import Iterator
 
 import pytest
 import redis
-from fakes import InMemoryVectorStore, LengthEmbeddings
+from fakes import InMemoryVectorStore, LengthEmbeddings, RecordingReporter
 from rag_contracts.events import EVENT_TYPE, STREAM_NAME
 
 from rag_retrieval.consumer import main
@@ -30,8 +30,8 @@ def _lines(capsys: pytest.CaptureFixture[str]) -> list[dict[str, object]]:
     return [json.loads(line) for line in capsys.readouterr().out.splitlines()]
 
 
-def _models() -> tuple[LengthEmbeddings, InMemoryVectorStore]:
-    return LengthEmbeddings(), InMemoryVectorStore()
+def _ports() -> tuple[LengthEmbeddings, InMemoryVectorStore, RecordingReporter]:
+    return LengthEmbeddings(), InMemoryVectorStore(), RecordingReporter()
 
 
 @pytest.mark.integration
@@ -44,7 +44,7 @@ def test_once_drains_the_stream_and_succeeds(
     monkeypatch.setenv("REDIS_URL", redis_url)
     client.xadd(STREAM_NAME, {"event_type": "SomethingElse", "payload": "{}"})
 
-    assert main(["--once"], _models()) == 0
+    assert main(["--once"], _ports()) == 0
 
     assert [line["message"] for line in _lines(capsys)] == [
         "unreadable entry discarded"
@@ -59,7 +59,7 @@ def test_once_fails_when_it_leaves_an_entry_pending(
     fields = {"event_type": EVENT_TYPE, "payload": '{"schema_version": 2}'}
     client.xadd(STREAM_NAME, fields)  # type: ignore[arg-type]
 
-    assert main(["--once"], _models()) == 1
+    assert main(["--once"], _ports()) == 1
 
 
 def test_once_fails_without_saying_why_when_redis_cannot_be_reached(
@@ -67,7 +67,7 @@ def test_once_fails_without_saying_why_when_redis_cannot_be_reached(
 ) -> None:
     monkeypatch.setenv("REDIS_URL", "redis://:hunter2@127.0.0.1:1/0")
 
-    assert main(["--once"], _models()) == 1
+    assert main(["--once"], _ports()) == 1
 
     [line] = _lines(capsys)
     assert line["context"] == {"error": "ConnectionError"}
@@ -94,7 +94,7 @@ def test_a_missing_setting_is_named(
 ) -> None:
     monkeypatch.delenv(name)
 
-    assert main(["--once"], _models()) == 2
+    assert main(["--once"], _ports()) == 2
 
     [line] = _lines(capsys)
     assert line["context"] == {"settings": [name]}
@@ -112,7 +112,7 @@ def test_a_setting_that_is_not_a_url_is_refused_without_repeating_it(
 ) -> None:
     monkeypatch.setenv(name, value)
 
-    assert main(["--once"], _models()) == 2
+    assert main(["--once"], _ports()) == 2
 
     assert "hunter2" not in capsys.readouterr().out
 
@@ -126,5 +126,5 @@ def test_without_once_the_command_keeps_consuming(
         lambda _: ran.append(True),
     )
 
-    assert main([], _models()) == 0
+    assert main([], _ports()) == 0
     assert ran == [True]

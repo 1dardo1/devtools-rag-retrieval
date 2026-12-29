@@ -28,10 +28,11 @@ leaves failure handling to this service. The detail, approved by Carlos on
 ## Decision
 
 **Consumer.** One consumer with a fixed name in the group `retrieval`, one entry
-at a time. An entry is acknowledged after any `IndexOutcome`, or when it can never
-be read (unknown `event_type`, malformed payload, or already trimmed). It is not
-acknowledged when a port raises or the `schema_version` is unknown. Idempotency is
-`VectorStore.contains(document_id)` (ADR 0005). Pending entries are read before
+at a time. An entry is acknowledged after any `IndexOutcome`, once its result
+event is published (contracts ADR 0011), or when it can never be read (unknown
+`event_type`, malformed payload, or already trimmed). It is not acknowledged when
+a port raises, publishing included, or the `schema_version` is unknown. Idempotency
+is `VectorStore.contains(document_id)` (ADR 0005). Pending entries are read before
 new ones, each once per run, with no attempt limit. In production the consumer
 runs with `--once` and exits (ADR 0011). A `--once` run that leaves any entry
 pending exits 1, as it does when Redis fails, so the scheduled run is shown as
