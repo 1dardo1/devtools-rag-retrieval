@@ -150,10 +150,9 @@ CI's one job, `Lint, types, tests`, is green on `main`.
   `XREADGROUP` with `BLOCK`, and `XACK` have not been run with `redis-py` against
   Upstash.
 - **The embedding and vector store proposals are approved** (2026-12-29; ADRs 0007
-  and 0012). Of the Qdrant adapter, setup, `store` and `contains` are built
-  (`infrastructure/qdrant_store.py`), tested against a server and never against a
-  cluster, which does not exist yet.
-- **Next:** `search`, then the Ollama and Cloudflare embedding adapters. The
+  and 0012). The Qdrant adapter is built (`infrastructure/qdrant_store.py`),
+  tested against a server and never against a cluster, which does not exist yet.
+- **Next:** the Ollama and Cloudflare embedding adapters. The
   Cloudflare one waits for one real call that confirms its request and answer.
   The command is wired when the consumer can publish results (ADR 0011).
 
