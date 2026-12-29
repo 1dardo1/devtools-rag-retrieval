@@ -1,6 +1,7 @@
 # Proposal: chunking that never splits a fenced code block
 
-- **Status:** Proposed. Nothing here is approved, and there is no code, ADR or dependency.
+- **Status:** Accepted by Carlos on 2026-12-29, with the recommended answer to all
+  three questions. Recorded in ADR 0009.
 - **Date:** 2026-12-29
 - **Scope:** `ARCHITECTURE.md` Phase 9: the adapter behind `Chunker.split(text)`.
   The port does not change.
