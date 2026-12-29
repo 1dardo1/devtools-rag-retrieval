@@ -60,9 +60,9 @@ ahead of this one. They are constraints, not choices.
   0011 and 0012): retrieval will publish `DocumentIndexed` or
   `DocumentIndexingFailed` to `documents.indexing`, and ingestion consumes them.
   The events are released in contracts `v0.4.0`. Ingestion's consumer is built and
-  is a step of its scheduled relay workflow. **Retrieval publishes nothing yet**,
-  and when it does, it acknowledges the `DocumentIngested` entry only after
-  publishing the result.
+  is a step of its scheduled relay workflow. Retrieval's publisher is built and
+  acknowledges the `DocumentIngested` entry only after publishing the result.
+  **It publishes nothing in production**: the command is not wired.
 - **Delivery is at-least-once, and the consumer must be idempotent** (principle
   7). `document_id` identifies a repeat; **`content_hash` alone does not**,
   because the same content can be stored again under a new `document_id`.
@@ -70,13 +70,12 @@ ahead of this one. They are constraints, not choices.
 - **The stream is bounded by an approximate `MAXLEN ~ 100000`** (ingestion ADR
   0029), so a consumer that is down for longer than the stream holds loses events.
 - **`rag_contracts` is consumed as a Git dependency pinned by tag** (contracts
-  ADR 0008), today `v0.3.0`. **Never `v0.2.0`**: it has no `py.typed`. `v0.4.0`,
-  which has the result events, is released and not pinned here yet.
+  ADR 0008), today `v0.4.0`. **Never `v0.2.0`**: it has no `py.typed`.
 
 ## Decisions this service waits on
 
-- **Publishing the result events**: move the pin to `v0.4.0`, record the stream's
-  `MAXLEN ~ 100000` bound in an ADR here, and build the publisher.
+- **Wiring the consumer command**: provider selection and a schedule. Public uploads
+  to ingestion would spend the free Cloudflare allowance; decide that with it.
 - **The vector store's index**: an ADR (principle 9), not written yet. Chunking
   is decided (ADR 0009). The providers are chosen: Cloudflare Workers AI for the
   LLM (ADR 0006) and the embeddings (ADR 0007), and Qdrant Cloud's free cluster for
@@ -126,7 +125,7 @@ disagree, the collaboration protocol wins. There are no hooks yet; they would ru
 
 **The toolchain scaffold is complete.** All five pull requests are merged: the
 working agreement, `docs/ARCHITECTURE.md` with ADRs 0001 and 0002, the toolchain,
-CI, and the pinned contracts dependency (`v0.3.0`, never `v0.2.0`; pull request 8).
+CI, and the pinned contracts dependency (now `v0.4.0`, never `v0.2.0`).
 CI's one job, `Lint, types, tests`, is green on `main`.
 
 - **Content fetch and report-back are decided** (contracts ADRs 0010 to 0012).

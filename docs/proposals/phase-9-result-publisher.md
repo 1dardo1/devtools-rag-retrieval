@@ -1,7 +1,6 @@
 # Proposal: publishing the indexing results
 
-- **Status:** Proposed. Not approved. The code on the branch built from these
-  recommendations is held until Carlos answers.
+- **Status:** Approved by Carlos on 2026-12-29, with the changes to existing tests.
 - **Date:** 2026-12-29
 - **Scope:** `ARCHITECTURE.md` Phase 9: reporting each indexing on
   `documents.indexing` (contracts ADRs 0011 and 0012).
