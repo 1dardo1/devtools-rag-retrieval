@@ -10,7 +10,7 @@ class InMemoryContentSource:
     def __init__(self) -> None:
         self.contents: dict[DocumentId, bytes] = {}
         self.fetched: list[DocumentId] = []
-        self.failure: Exception | None = None
+        self.failure: BaseException | None = None
 
     def fetch(self, document_id: DocumentId) -> bytes | None:
         self.fetched.append(document_id)

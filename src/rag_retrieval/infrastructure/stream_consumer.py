@@ -1,0 +1,194 @@
+"""Read `documents.events` with a consumer group and index what it announces.
+
+The inbound adapter: it translates a stream entry into domain types and calls
+`IndexDocument`. When an entry is acknowledged, and when it is tried again, is
+retrieval ADR 0010. It publishes nothing: there are no result events yet here.
+"""
+
+import json
+import logging
+import time
+from collections.abc import Callable
+
+import redis
+from rag_contracts.events import EVENT_TYPE, STREAM_NAME, DocumentIngested
+from redis.backoff import NoBackoff
+from redis.exceptions import RedisError, ResponseError
+from redis.retry import Retry
+
+from rag_retrieval.application.index_document import IndexDocument
+from rag_retrieval.domain.values import (
+    CollectionId,
+    ContentHash,
+    DocumentId,
+    DocumentMetadata,
+)
+
+GROUP_NAME = "retrieval"
+# Fixed, not one per run: a pending entry belongs to a consumer's name. So two
+# runs must not overlap.
+CONSUMER_NAME = "retrieval-consumer"
+
+_BLOCK_MILLISECONDS = 30_000
+# Longer than the block, or an idle read would look like a dead connection.
+_READ_TIMEOUT_SECONDS = 40.0
+_CONNECT_TIMEOUT_SECONDS = 2.0
+_FIRST_WAIT_SECONDS = 5
+_LONGEST_WAIT_SECONDS = 300
+_SCHEMA_VERSION = 1
+
+_log = logging.getLogger(__name__)
+
+type _Fields = dict[bytes, bytes]
+# `XREADGROUP` over one stream: `[[stream, [(entry_id, fields), ...]]]`.
+type _Reply = list[tuple[bytes, list[tuple[bytes, _Fields]]]]
+
+
+class _UnknownSchemaVersionError(Exception):
+    """The entry is from a newer producer; it has to wait for a newer consumer."""
+
+
+def connect(url: str) -> redis.Redis:
+    """Build the client, with no retries of its own.
+
+    The URL carries the credential and the TLS choice, so it is never logged.
+    """
+    return redis.Redis.from_url(
+        url,
+        socket_connect_timeout=_CONNECT_TIMEOUT_SECONDS,
+        socket_timeout=_READ_TIMEOUT_SECONDS,
+        retry=Retry(NoBackoff(), 0),
+    )
+
+
+def _read_event(fields: _Fields) -> DocumentIngested:
+    """Return the event, or raise `ValueError` or `KeyError` if it never will be."""
+    if fields[b"event_type"] != EVENT_TYPE.encode():
+        msg = "unknown event type"
+        raise ValueError(msg)
+    payload = fields[b"payload"]
+    body = json.loads(payload)
+    if isinstance(body, dict):
+        version = body.get("schema_version", _SCHEMA_VERSION)
+        if version != _SCHEMA_VERSION:
+            raise _UnknownSchemaVersionError
+    return DocumentIngested.model_validate_json(payload)
+
+
+class StreamConsumer:
+    """One consumer of the group `retrieval`, one entry at a time."""
+
+    def __init__(
+        self,
+        client: redis.Redis,
+        index: IndexDocument,
+        sleep: Callable[[float], None] = time.sleep,
+        block_milliseconds: int = _BLOCK_MILLISECONDS,
+    ) -> None:
+        """Take the Redis client and the use case each event is handed to."""
+        self._client = client
+        self._index = index
+        self._sleep = sleep
+        self._block_milliseconds = block_milliseconds
+
+    def run_once(self) -> None:
+        """Try the pending entries, each once, then the new ones, and return.
+
+        A Redis failure raises.
+        """
+        self._cycle(pending=True, block=None)
+
+    def run_forever(self) -> None:
+        """Consume until the process is stopped, waiting longer after failures."""
+        pending = True
+        wait = _FIRST_WAIT_SECONDS
+        while True:
+            try:
+                failed = self._cycle(pending, self._block_milliseconds)
+            except RedisError as error:
+                _log.error("redis failed", extra={"error": type(error).__name__})
+                failed = True
+            if failed:
+                self._sleep(wait)
+                wait = min(wait * 2, _LONGEST_WAIT_SECONDS)
+            else:
+                wait = _FIRST_WAIT_SECONDS
+            pending = failed
+
+    def _cycle(self, pending: bool, block: int | None) -> bool:
+        """Handle what there is to handle; say if anything was left pending.
+
+        Reads of new entries block only while nothing has failed, so that a
+        failed cycle ends once the stream is drained.
+        """
+        failed = False
+        if pending:
+            self._ensure_group()
+            after = "0"
+            while entry := self._read(after, None):
+                after = entry[0]
+                failed |= not self._handle(*entry)
+        while entry := self._read(">", None if failed else block):
+            failed |= not self._handle(*entry)
+        return failed
+
+    def _ensure_group(self) -> None:
+        """Create the group and the stream, from the first entry."""
+        try:
+            self._client.xgroup_create(STREAM_NAME, GROUP_NAME, id="0", mkstream=True)
+        except ResponseError as error:
+            if not str(error).startswith("BUSYGROUP"):
+                raise
+
+    def _read(self, after: str, block: int | None) -> tuple[str, _Fields] | None:
+        """Read one entry: a pending one after `after`, or a new one for `>`."""
+        reply: _Reply = self._client.xreadgroup(  # type: ignore[assignment]
+            GROUP_NAME, CONSUMER_NAME, {STREAM_NAME: after}, count=1, block=block
+        )
+        for _, entries in reply or []:
+            for entry_id, fields in entries:
+                return entry_id.decode(), fields
+        return None
+
+    def _handle(self, entry_id: str, fields: _Fields) -> bool:
+        """Deal with one entry; `False` means it was left pending."""
+        context: dict[str, str] = {"entry_id": entry_id}
+        if not fields:
+            _log.error("pending entry lost, the stream trimmed it", extra=context)
+            self._acknowledge(entry_id)
+            return True
+        try:
+            event = _read_event(fields)
+        except _UnknownSchemaVersionError:
+            _log.error("unknown schema_version, entry left pending", extra=context)
+            return False
+        except KeyError, ValueError:
+            _log.error("unreadable entry discarded", extra=context)
+            self._acknowledge(entry_id)
+            return True
+        context["document_id"] = str(event.document_id)
+        try:
+            outcome = self._index.execute(
+                DocumentId(event.document_id),
+                CollectionId(event.collection_id),
+                ContentHash(event.content_hash),
+                DocumentMetadata(
+                    source_library=event.metadata.source_library,
+                    doc_type=event.metadata.doc_type,
+                    library_version=event.metadata.library_version,
+                    source_url=event.metadata.source_url,
+                ),
+            )
+        # Whatever a port raises, the entry is delivered again. Only the class is
+        # logged: an exception's text can carry a URL or a credential.
+        except Exception as error:
+            context["error"] = type(error).__name__
+            _log.error("indexing failed, entry left pending", extra=context)
+            return False
+        self._acknowledge(entry_id)
+        context["outcome"] = outcome.name.lower()
+        _log.info("entry handled", extra=context)
+        return True
+
+    def _acknowledge(self, entry_id: str) -> None:
+        self._client.xack(STREAM_NAME, GROUP_NAME, entry_id)
