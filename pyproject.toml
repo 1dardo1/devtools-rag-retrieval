@@ -13,8 +13,10 @@ license = { file = "LICENSE" }
 # phases that write their adapters. Retrieval ADR 0002.
 # `redis` and `pydantic-settings`: retrieval ADR 0010, at ingestion's floors.
 # `qdrant-client`: ADR 0012; 1.21 knows the server's BM25 text queries.
+# `fastapi`: the query endpoint, at ingestion's floor (query proposal, decision 1).
 dependencies = [
     "devtools-rag-contracts",
+    "fastapi>=0.141.1",
     "pydantic-settings>=2.15.0",
     "qdrant-client>=1.21.0",
     "redis>=7.0.0",
@@ -38,6 +40,8 @@ packages = ["src/rag_retrieval"]
 # Ingestion ADR 0024.
 dev = [
     "coverage>=7.16.1",
+    # FastAPI's `TestClient`. Query proposal, approved 2026-12-29.
+    "httpx>=0.28.1",
     "mypy>=2.3.1",
     "pytest>=8.4.2",
     "ruff>=0.16.5",
