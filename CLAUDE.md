@@ -85,8 +85,6 @@ ahead of this one. They are constraints, not choices.
   reason, the second stream's name and bound. They come from Phase 8 and then a
   contracts ADR and release (ADR 0008). Ingestion's consumer ships before
   retrieval starts publishing.
-- **Whether ports are synchronous**, as ingestion's are (ingestion ADR 0007), and
-  **whether time is a port** (ingestion ADR 0009): Phase 8 decisions.
 - **The vector store's index, the chunking strategy, the embedding model and the
   LLM provider**: each an ADR (principle 9), none written yet.
 
@@ -144,11 +142,10 @@ CI's one job, `Lint, types, tests`, is green on `main`.
   private repository, so this session cannot read or set it. **Carlos must make the
   repository public and set or confirm the ruleset**, with `Lint, types, tests` as
   a required check; do not assume it is set.
-- **Next:** no retrieval code yet. Ingestion's proposal for the content route
-  comes first, because retrieval cannot consume anything until the route exists.
-  Then Phase 8 begins with its own proposals and ADRs: ports, the vector store, the
-  chunking strategy, the embedding model, the LLM provider, and the shape of the
-  result events.
+- **Phase 8 has started** (`docs/proposals/phase-8-domain.md`, accepted
+  2026-12-29; ADRs 0003 to 0005). The domain types exist. **Next:** the ports with
+  `IndexDocument`, then `AnswerQuery`, both against in-memory doubles. No `Clock`
+  port yet. Consuming real events (Phase 9) still waits on ingestion's content route.
 - **A follow-up outside this repository:** `docs/ARCHITECTURE.md` still describes
   ingestion as a producer only. It is kept identical in all three repositories, so
   it changes in a pair of pull requests, not here.

@@ -1,6 +1,8 @@
 # Proposal: the Phase 8 domain, ports and use cases
 
-- **Status:** Proposed. Nothing is approved and nothing here is code.
+- **Status:** Accepted by Carlos on 2026-12-29, with its recommendations:
+  synchronous ports and use cases, one collection per question, and no library or
+  version filter in `Query` yet.
 - **Date:** 2026-12-29
 - **Scope:** `ARCHITECTURE.md` Phase 8: the entities `Chunk`, `IndexedDocument` and
   `Query`, the ports, and the use cases `IndexDocument` and `AnswerQuery`, tested
@@ -211,9 +213,10 @@ the real adapter.
 The ADRs first, then three pull requests, each under 400 lines: the domain types,
 then the ports with `IndexDocument`, then `AnswerQuery`.
 
-## Questions
+## Questions, answered on 2026-12-29
 
-1. Synchronous ports, knowing that streaming answers would be harder later?
-2. Is one collection per question right, or should a question search all of them?
-3. Should filtering by `source_library` and `library_version` be in `Query` now, or
-   wait for the Phase 9 Qdrant proposal? The proposal leaves it out.
+1. **Synchronous ports**, knowing that streaming answers would be harder later
+   (retrieval ADR 0003).
+2. **One collection per question.**
+3. **No `source_library` or `library_version` filter in `Query` yet.** It waits for
+   the Phase 9 Qdrant proposal.
