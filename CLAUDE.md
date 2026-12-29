@@ -150,9 +150,6 @@ CI's one job, `Lint, types, tests`, is green on `main`.
   `XREADGROUP` with `BLOCK`, and `XACK` have not been run with `redis-py` against
   Upstash.
 - **Next:** the two model adapters, each with its own proposal.
-- **A follow-up outside this repository:** `docs/ARCHITECTURE.md` still describes
-  ingestion as a producer only. It is kept identical in all three repositories, so
-  it changes in a pair of pull requests, not here.
 
 **Keep this section current.** It is the first thing a new session reads, and a
 stale one sends the work in the wrong direction.
