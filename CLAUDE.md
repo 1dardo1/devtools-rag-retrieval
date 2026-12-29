@@ -54,14 +54,15 @@ ahead of this one. They are constraints, not choices.
   JSON, no metadata, no authentication until Phase 13. Retrieval builds the URL
   from a configured base URL and the event's `document_id`, never from anything
   the event names, and checks the SHA-256 of the body against `content_hash`.
-  **The route is not built in ingestion yet, so nothing here calls ingestion until
-  it exists.**
-- **Indexing is reported back through a second Redis stream** (contracts ADR 0011,
-  accepted 2026-12-12), **mechanism only**: retrieval will publish a result event
-  per document it indexes or fails to index, and ingestion will consume it. The
-  stream's name and bound and the event's class names and fields are **not
-  decided**; they come from Phase 8. Retrieval acknowledges the `DocumentIngested`
-  entry only after publishing the result.
+  **The route is built and merged in ingestion.** Whether the deployed service
+  serves it has not been checked from here.
+- **Indexing is reported back through a second Redis stream** (contracts ADRs
+  0011 and 0012): retrieval will publish `DocumentIndexed` or
+  `DocumentIndexingFailed` to `documents.indexing`, and ingestion consumes them.
+  The events are released in contracts `v0.4.0`. Ingestion's consumer is built and
+  is a step of its scheduled relay workflow. **Retrieval publishes nothing yet**,
+  and when it does, it acknowledges the `DocumentIngested` entry only after
+  publishing the result.
 - **Delivery is at-least-once, and the consumer must be idempotent** (principle
   7). `document_id` identifies a repeat; **`content_hash` alone does not**,
   because the same content can be stored again under a new `document_id`.
@@ -69,22 +70,13 @@ ahead of this one. They are constraints, not choices.
 - **The stream is bounded by an approximate `MAXLEN ~ 100000`** (ingestion ADR
   0029), so a consumer that is down for longer than the stream holds loses events.
 - **`rag_contracts` is consumed as a Git dependency pinned by tag** (contracts
-  ADR 0008), today `v0.3.0`. **Never `v0.2.0`**: it has no `py.typed`.
+  ADR 0008), today `v0.3.0`. **Never `v0.2.0`**: it has no `py.typed`. `v0.4.0`,
+  which has the result events, is released and not pinned here yet.
 
 ## Decisions this service waits on
 
-- **Retrieval's failure handling when it fetches content** is a recommendation of
-  ADR 0010 to Phase 9, not a decision: retry with backoff on a timeout, a
-  connection failure or a `5xx` (the first request after an idle period can take
-  close to a minute); `404 document_not_found` is permanent, so acknowledge it and
-  log the `document_id`; a body whose SHA-256 differs from `content_hash` is a
-  non-retryable error; do not acknowledge the stream entry until the document is
-  indexed; on redelivery, check whether the `document_id` is already indexed
-  before fetching again.
-- **The result events** of ADR 0011: their class names and fields, a failure
-  reason, the second stream's name and bound. They come from Phase 8 and then a
-  contracts ADR and release (ADR 0008). Ingestion's consumer ships before
-  retrieval starts publishing.
+- **Publishing the result events**: move the pin to `v0.4.0`, record the stream's
+  `MAXLEN ~ 100000` bound in an ADR here, and build the publisher.
 - **The vector store's index**: an ADR (principle 9), not written yet. Chunking
   is decided (ADR 0009). The providers are chosen: Cloudflare Workers AI for the
   LLM (ADR 0006) and the embeddings (ADR 0007), and Qdrant Cloud's free cluster for
@@ -108,8 +100,10 @@ ahead of this one. They are constraints, not choices.
 **It exists.** Python 3.14, `uv`, `hatchling`, `ruff`, `mypy --strict`, `pytest`
 and `coverage`, at the versions ingestion locks (ADR 0002). Before opening a pull
 request: `uv sync --locked`, `uv run ruff check`, `uv run ruff format --check .`,
-`uv run mypy`, `uv run coverage run -m pytest`, `uv run coverage report`. There is
-no integration half yet, so a local report is the number CI enforces.
+`uv run mypy`, `uv run coverage run -m pytest`, `uv run coverage report`. Tests
+marked `integration` start a real Redis with `testcontainers` and need a Docker
+daemon; without one, run `-m "not integration"` and pass `--fail-under=0` to the
+report, and CI's number is the one that counts.
 
 ## Subagents and skills
 
@@ -135,11 +129,9 @@ working agreement, `docs/ARCHITECTURE.md` with ADRs 0001 and 0002, the toolchain
 CI, and the pinned contracts dependency (`v0.3.0`, never `v0.2.0`; pull request 8).
 CI's one job, `Lint, types, tests`, is green on `main`.
 
-- **Content fetch and report-back are decided** (contracts ADRs 0010 and 0011,
-  accepted 2026-12-12), as described under "What is already fixed". Both depend on
-  work in ingestion that does not exist: the content route, a port change, and a
-  consumer for the result stream. Each needs its own proposal there, with Carlos's
-  approval.
+- **Content fetch and report-back are decided** (contracts ADRs 0010 to 0012).
+  Ingestion's content route and its consumer of the results are built; the
+  consumer is scheduled with its relay.
 - **The `main` ruleset is not verified from here.** Rulesets need GitHub Pro on a
   private repository, so this session cannot read or set it. **Carlos must make the
   repository public and set or confirm the ruleset**, with `Lint, types, tests` as
@@ -147,15 +139,17 @@ CI's one job, `Lint, types, tests`, is green on `main`.
 - **Phase 8 is complete** (`docs/proposals/phase-8-domain.md`, accepted
   2026-12-29; ADRs 0003 to 0005): the domain types, the five ports, `IndexDocument`
   and `AnswerQuery`, which runs end to end against in-memory doubles. No `Clock`
-  port yet. **Next:** Phase 9, where each adapter needs its own proposal.
-  Consuming real events still waits on ingestion's content route.
-- **Phase 9 has started.** The `Chunker` adapter (`infrastructure/markdown_chunker.py`,
-  ADR 0009) and the content fetch adapter are built; nothing runs them yet. The consumer
-  is approved (`docs/proposals/phase-9-consumer.md`, ADR 0010) and so is the deployment
-  (ADR 0011); the consumer and its command are not built.
-- **A follow-up outside this repository:** `docs/ARCHITECTURE.md` still describes
-  ingestion as a producer only. It is kept identical in all three repositories, so
-  it changes in a pair of pull requests, not here.
+  port yet.
+- **Phase 9 has started.** Built: the `Chunker` adapter
+  (`infrastructure/markdown_chunker.py`, ADR 0009), the content fetch, and the
+  consumer (`infrastructure/stream_consumer.py`, ADR 0010) with its command,
+  `python -m rag_retrieval.consumer [--once]`. **The command does not consume when
+  run:** there is no `EmbeddingProvider` or `VectorStore` adapter, so it exits 2.
+  There is no scheduled job (ADR 0011), and there must be none against the
+  production stream until the consumer publishes results. `XGROUP CREATE`,
+  `XREADGROUP` with `BLOCK`, and `XACK` have not been run with `redis-py` against
+  Upstash.
+- **Next:** the two model adapters, each with its own proposal.
 
 **Keep this section current.** It is the first thing a new session reads, and a
 stale one sends the work in the wrong direction.
