@@ -80,8 +80,9 @@ def test_an_entry_published_before_the_group_existed_is_indexed_and_acknowledged
     caplog.set_level(logging.INFO)
     document_id, _ = service.publish()
 
-    service.consumer.run_once()
+    left_pending = service.consumer.run_once()
 
+    assert not left_pending
     document = service.store.documents[document_id]
     assert document.metadata == DocumentMetadata("uv", "guide")
     assert service.pending() == 0
@@ -146,7 +147,7 @@ def test_an_entry_without_the_two_fields_is_acknowledged(service: Service) -> No
 def test_an_unknown_schema_version_stays_pending(service: Service) -> None:
     service.publish(schema_version=2)
 
-    service.consumer.run_once()
+    assert service.consumer.run_once()
 
     assert service.pending() == 1
     assert service.source.fetched == []
@@ -158,7 +159,7 @@ def test_a_port_that_raises_leaves_the_entry_pending_until_a_later_run(
     document_id, _ = service.publish()
     service.source.failure = RuntimeError("a secret detail")
 
-    service.consumer.run_once()
+    assert service.consumer.run_once()
 
     assert service.pending() == 1
     assert "a secret detail" not in caplog.text
@@ -167,7 +168,7 @@ def test_a_port_that_raises_leaves_the_entry_pending_until_a_later_run(
     ]
 
     service.source.failure = None
-    service.consumer.run_once()
+    assert not service.consumer.run_once()
 
     assert document_id in service.store.documents
     assert service.pending() == 0
@@ -190,7 +191,7 @@ def test_an_entry_that_keeps_failing_is_tried_once_and_blocks_nothing(
     service.consumer.run_once()
     working, _ = service.publish()
 
-    service.consumer.run_once()
+    assert service.consumer.run_once()
 
     assert service.source.fetched == [failing, failing, working]
     assert working in service.store.documents
