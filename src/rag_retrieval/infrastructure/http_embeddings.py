@@ -17,6 +17,7 @@ from http.client import HTTPException
 from typing import IO
 from urllib.parse import urlsplit
 
+from rag_retrieval.domain.errors import AnswerUnavailable, UnavailableReason
 from rag_retrieval.domain.values import Embedding
 
 DIMENSIONS = 1024
@@ -27,6 +28,8 @@ _PASSAGE_RETRY_DELAYS_SECONDS = (1, 2, 4)
 # A person is waiting for the answer.
 _QUESTION_RETRY_DELAYS_SECONDS = (1,)
 TIMEOUT_SECONDS = 90.0
+# A question has a person waiting (query proposal, decision 9).
+_QUESTION_TIMEOUT_SECONDS = 30.0
 
 _log = logging.getLogger(__name__)
 
@@ -37,6 +40,20 @@ class EmbeddingError(Exception):
 
 class _TemporaryError(Exception):
     """A failure worth another attempt."""
+
+
+class _QuestionNotEmbeddedError(EmbeddingError, AnswerUnavailable):
+    """An `EmbeddingError` a person is waiting on, so it also says why."""
+
+    def __init__(self, error: EmbeddingError) -> None:
+        """Keep the message, and call a failure that was retried temporary."""
+        AnswerUnavailable.__init__(
+            self,
+            UnavailableReason.TEMPORARILY_UNAVAILABLE
+            if isinstance(error.__cause__, _TemporaryError)
+            else UnavailableReason.PROVIDER_ERROR,
+        )
+        self.args = error.args
 
 
 class _NoRedirects(urllib.request.HTTPRedirectHandler):
@@ -64,7 +81,10 @@ class HttpEmbeddings(ABC):
         timeout: float,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
-        """Take the endpoint; `timeout` bounds each socket operation."""
+        """Take the endpoint; `timeout` bounds each socket operation.
+
+        A question's request never waits longer than 30 seconds.
+        """
         if urlsplit(url).scheme not in ("http", "https"):
             msg = "the embedding URL must be an http or https URL"
             raise ValueError(msg)
@@ -88,12 +108,21 @@ class HttpEmbeddings(ABC):
         embeddings: list[Embedding] = []
         for start in range(0, len(texts), _BATCH_SIZE):
             batch = list(texts[start : start + _BATCH_SIZE])
-            embeddings += self._embed(batch, _PASSAGE_RETRY_DELAYS_SECONDS)
+            embeddings += self._embed(
+                batch, _PASSAGE_RETRY_DELAYS_SECONDS, self._timeout
+            )
         return embeddings
 
     def embed_question(self, question: str) -> Embedding:
         """Return the question's embedding; `bge-m3` needs no instruction."""
-        [embedding] = self._embed([question], _QUESTION_RETRY_DELAYS_SECONDS)
+        try:
+            [embedding] = self._embed(
+                [question],
+                _QUESTION_RETRY_DELAYS_SECONDS,
+                min(self._timeout, _QUESTION_TIMEOUT_SECONDS),
+            )
+        except EmbeddingError as error:
+            raise _QuestionNotEmbeddedError(error) from error
         return embedding
 
     @abstractmethod
@@ -104,26 +133,28 @@ class HttpEmbeddings(ABC):
     def _vectors(self, answer: dict[str, object]) -> object:
         """Return what the answer holds where the vectors should be."""
 
-    def _embed(self, texts: list[str], delays: Sequence[float]) -> list[Embedding]:
+    def _embed(
+        self, texts: list[str], delays: Sequence[float], timeout: float
+    ) -> list[Embedding]:
         data = json.dumps(self._request_body(texts)).encode()
         for delay in delays:
             try:
-                return self._read(self._post(data), len(texts))
+                return self._read(self._post(data, timeout), len(texts))
             except _TemporaryError:
                 self._sleep(delay)
         try:
-            return self._read(self._post(data), len(texts))
+            return self._read(self._post(data, timeout), len(texts))
         except _TemporaryError as error:
             msg = "the embedding provider could not be reached or is refusing"
             raise EmbeddingError(msg) from error
 
-    def _post(self, data: bytes) -> bytes:
+    def _post(self, data: bytes, timeout: float) -> bytes:
         """Make one request."""
         request = urllib.request.Request(  # noqa: S310  # the scheme is checked
             self._url, data=data, headers=self._headers, method="POST"
         )
         try:
-            with self._opener.open(request, timeout=self._timeout) as response:
+            with self._opener.open(request, timeout=timeout) as response:
                 content: bytes = response.read()
         except urllib.error.HTTPError as error:
             error.close()

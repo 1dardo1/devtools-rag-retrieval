@@ -2,13 +2,18 @@
 
 import re
 from collections.abc import Sequence
+from http import HTTPStatus
 from ipaddress import ip_address
 from urllib.parse import urlsplit
 from uuid import UUID, uuid5
 
+from pydantic import ValidationError
 from qdrant_client import QdrantClient, models
+from qdrant_client.common.client_exceptions import ResourceExhaustedResponse
+from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 
 from rag_retrieval.domain.entities import Chunk, IndexedDocument, RetrievedChunk
+from rag_retrieval.domain.errors import AnswerUnavailable, UnavailableReason
 from rag_retrieval.domain.values import DocumentId, DocumentMetadata, Embedding, Query
 
 _VECTOR = "dense"
@@ -168,14 +173,38 @@ class QdrantVectorStore:
                 idf=models.IdfCorpusParams(corpus=of_collection)
             ),
         )
-        response = self._client.query_points(
-            self._collection,
-            prefetch=[by_meaning, by_words],
-            query=models.FusionQuery(fusion=models.Fusion.RRF),
-            limit=limit,
-            with_payload=True,
-        )
+        try:
+            response = self._client.query_points(
+                self._collection,
+                prefetch=[by_meaning, by_words],
+                query=models.FusionQuery(fusion=models.Fusion.RRF),
+                limit=limit,
+                with_payload=True,
+            )
+        except (
+            ResourceExhaustedResponse,
+            ResponseHandlingException,
+            UnexpectedResponse,
+        ) as error:
+            raise AnswerUnavailable(_reason(error)) from error
         return [_hit(point) for point in response.points]
+
+
+def _reason(error: Exception) -> UnavailableReason:
+    """Call a cluster that is away or busy temporary, anything else an error."""
+    temporary = isinstance(error, ResourceExhaustedResponse)
+    if isinstance(error, ResponseHandlingException):
+        # It also wraps an answer the client could not read.
+        temporary = not isinstance(error.source, ValidationError)
+    if isinstance(error, UnexpectedResponse):
+        status = error.status_code or 0
+        temporary = (
+            status == HTTPStatus.TOO_MANY_REQUESTS
+            or status >= HTTPStatus.INTERNAL_SERVER_ERROR
+        )
+    if temporary:
+        return UnavailableReason.TEMPORARILY_UNAVAILABLE
+    return UnavailableReason.PROVIDER_ERROR
 
 
 def _point(

@@ -4,6 +4,7 @@ import json
 import logging
 import socket
 import threading
+import urllib.request
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -11,6 +12,7 @@ from typing import Any
 
 import pytest
 
+from rag_retrieval.domain.errors import AnswerUnavailable, UnavailableReason
 from rag_retrieval.domain.ports import EmbeddingProvider
 from rag_retrieval.infrastructure.http_embeddings import EmbeddingError
 from rag_retrieval.infrastructure.ollama_embeddings import OllamaEmbeddings
@@ -266,6 +268,55 @@ def test_a_very_long_text_is_sent_whole_and_logged_without_it(
     [record] = caplog.records
     assert vars(record)["characters"] == 20_001
     assert "zzz" not in record.getMessage()
+
+
+@pytest.mark.parametrize(
+    ("reply", "reason"),
+    [
+        (Reply(429), UnavailableReason.TEMPORARILY_UNAVAILABLE),
+        (Reply(503), UnavailableReason.TEMPORARILY_UNAVAILABLE),
+        (Reply(401), UnavailableReason.PROVIDER_ERROR),
+        (Reply(body=b"not json"), UnavailableReason.PROVIDER_ERROR),
+    ],
+)
+def test_a_question_that_cannot_be_embedded_says_the_answer_is_unavailable(
+    server: Server, make: Make, reply: Reply, reason: UnavailableReason
+) -> None:
+    server.replies = [reply]
+
+    with pytest.raises(AnswerUnavailable) as raised:
+        make().embed_question("q")
+
+    assert raised.value.reason is reason
+    assert isinstance(raised.value, EmbeddingError)
+
+
+def test_a_question_waits_30_seconds_and_a_passage_batch_90(
+    server: Server, make: Make, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    waited: list[float] = []
+    real_open = urllib.request.OpenerDirector.open
+
+    def recording_open(
+        opener: urllib.request.OpenerDirector,
+        request: urllib.request.Request,
+        data: None = None,
+        timeout: float = 0,
+    ) -> object:
+        waited.append(timeout)
+        return real_open(opener, request, data, timeout)
+
+    monkeypatch.setattr(urllib.request.OpenerDirector, "open", recording_open)
+    embeddings = _make_with_default_timeouts(server.url)
+
+    embeddings.embed_question("q")
+    embeddings.embed_passages(["a"])
+
+    assert waited == [30, 90]
+
+
+def _make_with_default_timeouts(url: str) -> EmbeddingProvider:
+    return OllamaEmbeddings(url)
 
 
 @pytest.mark.parametrize("url", ["file:///etc", "ollama.example", ""])
