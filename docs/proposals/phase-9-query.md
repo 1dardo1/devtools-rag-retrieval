@@ -97,6 +97,9 @@ guesses.
 - 5 accepted questions a minute and 100 a day (UTC); beyond, `429` with
   `Retry-After`.
 - At most 2 questions in progress; a third gets `503`.
+- Added after review on 2026-12-29: the body has to arrive within 10 seconds
+  (`408`), and uvicorn's `limit_concurrency` is 100, a generous cap on open
+  connections and requests (both guesses).
 - No CORS headers; no access key.
 
 At the worst case (about 80 neurons a question, estimated) 100 questions are about

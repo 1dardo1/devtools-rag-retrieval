@@ -140,20 +140,27 @@ CI's one job, `Lint, types, tests`, is green on `main`.
   and `AnswerQuery`, which runs end to end against in-memory doubles. No `Clock`
   port yet.
 - **Phase 9 has started.** Built: the `Chunker` adapter
-  (`infrastructure/markdown_chunker.py`, ADR 0009), the content fetch, and the
+  (`infrastructure/markdown_chunker.py`, ADR 0009), the content fetch, the
   consumer (`infrastructure/stream_consumer.py`, ADR 0010) with its command,
-  `python -m rag_retrieval.consumer [--once]`. **The command does not consume when
-  run:** it wires no `EmbeddingProvider` or `VectorStore` adapter, so it exits 2.
-  There is no scheduled job (ADR 0011), and there must be none against the
-  production stream until the consumer publishes results. `XGROUP CREATE`,
-  `XREADGROUP` with `BLOCK`, and `XACK` have not been run with `redis-py` against
-  Upstash.
+  `python -m rag_retrieval.consumer [--once]`, and the publisher of the indexing
+  results (`infrastructure/stream_reporter.py`, ADR 0013). **The consumer's
+  command does not consume when run:** it wires no `EmbeddingProvider`,
+  `VectorStore` or `IndexingReporter`, so it exits 2. There is no scheduled job
+  (ADR 0011). `XGROUP CREATE`, `XREADGROUP` with `BLOCK`, and `XACK` have not been
+  run with `redis-py` against Upstash.
 - **The embedding and vector store proposals are approved** (2026-12-29; ADRs 0007
   and 0012). The Qdrant adapter is built (`infrastructure/qdrant_store.py`),
   tested against a server and never against a cluster, which does not exist yet.
-- The Ollama embedding adapter is built and has never been run against Ollama.
-- **Next:** the Cloudflare embedding adapter. It waits for one real call that confirms its request and answer.
-  The command is wired when the consumer can publish results (ADR 0011).
+  The Ollama embedding adapter is built and has never been run against Ollama.
+- **The query API is built** (`docs/proposals/phase-9-query.md`, ADR 0014):
+  `POST /query` and `GET /health` in `api/`, `CloudflareLLM`, and the command
+  `python -m rag_retrieval.main`. **It is not deployed, and no call to Cloudflare
+  has been made**, so `infrastructure/cloudflare_llm.py` rests on assumptions. It
+  runs only with `EMBEDDING_PROVIDER=ollama`: `cloudflare` exits 2.
+- **Next:** the Cloudflare embedding adapter, which waits for one real call that
+  confirms its request and answer, then wiring it into both commands. It should
+  report a spent allowance (code 3036) as `AnswerUnavailable` with
+  `ALLOWANCE_SPENT`.
 
 **Keep this section current.** It is the first thing a new session reads, and a
 stale one sends the work in the wrong direction.

@@ -32,6 +32,8 @@ from rag_retrieval.observability import configure
 
 # How many passages a question is answered from. A guess.
 _PASSAGES = 5
+# Open connections and requests at once, far above real use (ADR 0014).
+_LIMIT_CONCURRENCY = 100
 
 _log = logging.getLogger("rag_retrieval.main")
 
@@ -67,6 +69,7 @@ def main(
         port=arguments.port,
         log_config=None,
         access_log=False,
+        limit_concurrency=_LIMIT_CONCURRENCY,
     )
     return 0
 

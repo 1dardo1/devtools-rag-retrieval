@@ -64,6 +64,7 @@ def test_it_serves_the_api_and_logs_no_client_address() -> None:
         "port": 9000,
         "log_config": None,
         "access_log": False,
+        "limit_concurrency": 100,
     }
 
 
