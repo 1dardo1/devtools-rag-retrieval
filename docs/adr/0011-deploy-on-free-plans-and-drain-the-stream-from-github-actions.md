@@ -63,8 +63,10 @@ minute to wake. It has 512 MB, and the 750 free hours a month are per workspace,
 shared with ingestion if both are in the same one.
 
 **Negative: errors and traces leave the service.** No personal data or secrets may
-go in them. Whether question text is stored is not decided. Langfuse's Hobby plan
-shows 30 days and allows 50,000 units a month, and Sentry keeps 30 days.
+go in them. The text of a question is not logged
+(`docs/proposals/phase-9-query.md`, decision 10); whether traces will store it is
+not decided. Langfuse's Hobby plan shows 30 days and allows 50,000 units a month,
+and Sentry keeps 30 days.
 
 **Unverified:** whether Render's free service needs a card, what Sentry does past
 its quota, and the command cost on Upstash (about 10,000 a month at 15-minute runs
