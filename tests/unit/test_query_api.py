@@ -118,6 +118,27 @@ def test_a_request_that_is_not_one_question_is_refused(body: object) -> None:
     assert not service.llm.asked
 
 
+def test_a_body_that_is_not_utf_8_is_refused_like_any_other() -> None:
+    service = _Service()
+
+    response = service.client.post(
+        "/query",
+        content=b'{"question": "\xff"}',
+        headers={"Content-Type": "application/json"},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["code"] == "invalid_request"
+    assert not service.llm.asked
+
+
+def test_other_http_errors_keep_their_shape() -> None:
+    response = _Service().client.get("/nowhere")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Not Found"}
+
+
 def test_a_question_of_500_characters_is_accepted() -> None:
     response = _Service().client.post("/query", json={"question": "x" * 500})
 

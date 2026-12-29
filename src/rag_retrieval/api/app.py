@@ -12,8 +12,10 @@ from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 
 from fastapi import FastAPI, Request
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
+from starlette.exceptions import HTTPException
 
 from rag_retrieval.api.schemas import QueryRequest, QueryResponse, to_response
 from rag_retrieval.application.answer_query import AnswerQuery
@@ -47,6 +49,7 @@ def create_app(
     """Build the API over a use case and the one collection it is asked about."""
     app = FastAPI(title="devtools-rag retrieval")
     app.add_exception_handler(RequestValidationError, _invalid_request)
+    app.add_exception_handler(HTTPException, _http_error)
 
     @app.get("/health")
     def health() -> dict[str, str]:
@@ -102,6 +105,17 @@ def _invalid_request(
         },
         status_code=HTTPStatus.UNPROCESSABLE_ENTITY,
     )
+
+
+async def _http_error(request: Request, exc: Exception) -> Response:
+    """Treat a body FastAPI could not read as any other invalid request.
+
+    It answers `400` to one, such as bytes that are not UTF-8.
+    """
+    assert isinstance(exc, HTTPException)  # noqa: S101  # registered for it only
+    if exc.status_code == HTTPStatus.BAD_REQUEST:
+        return _invalid_request(request, exc)
+    return await http_exception_handler(request, exc)
 
 
 def _seconds_to_midnight(now: datetime) -> int:
