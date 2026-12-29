@@ -144,12 +144,18 @@ CI's one job, `Lint, types, tests`, is green on `main`.
   (`infrastructure/markdown_chunker.py`, ADR 0009), the content fetch, and the
   consumer (`infrastructure/stream_consumer.py`, ADR 0010) with its command,
   `python -m rag_retrieval.consumer [--once]`. **The command does not consume when
-  run:** there is no `EmbeddingProvider` or `VectorStore` adapter, so it exits 2.
+  run:** it wires no `EmbeddingProvider` or `VectorStore` adapter, so it exits 2.
   There is no scheduled job (ADR 0011), and there must be none against the
   production stream until the consumer publishes results. `XGROUP CREATE`,
   `XREADGROUP` with `BLOCK`, and `XACK` have not been run with `redis-py` against
   Upstash.
-- **Next:** the two model adapters, each with its own proposal.
+- **The embedding and vector store proposals are approved** (2026-12-29; ADRs 0007
+  and 0012). Of the Qdrant adapter, setup, `store` and `contains` are built
+  (`infrastructure/qdrant_store.py`), tested against a server and never against a
+  cluster, which does not exist yet.
+- **Next:** `search`, then the Ollama and Cloudflare embedding adapters. The
+  Cloudflare one waits for one real call that confirms its request and answer.
+  The command is wired when the consumer can publish results (ADR 0011).
 
 **Keep this section current.** It is the first thing a new session reads, and a
 stale one sends the work in the wrong direction.
