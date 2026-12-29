@@ -85,8 +85,8 @@ ahead of this one. They are constraints, not choices.
   reason, the second stream's name and bound. They come from Phase 8 and then a
   contracts ADR and release (ADR 0008). Ingestion's consumer ships before
   retrieval starts publishing.
-- **The vector store's index and the chunking strategy**: each an ADR (principle
-  9), neither written yet. The providers are chosen: Cloudflare Workers AI for the
+- **The vector store's index**: an ADR (principle 9), not written yet. Chunking
+  is decided (ADR 0009). The providers are chosen: Cloudflare Workers AI for the
   LLM (ADR 0006) and the embeddings (ADR 0007), and Qdrant Cloud's free cluster for
   the vectors (ADR 0008). The project must cost nothing.
 
@@ -149,6 +149,8 @@ CI's one job, `Lint, types, tests`, is green on `main`.
   and `AnswerQuery`, which runs end to end against in-memory doubles. No `Clock`
   port yet. **Next:** Phase 9, where each adapter needs its own proposal.
   Consuming real events still waits on ingestion's content route.
+- **Phase 9 has started.** The `Chunker` adapter is built
+  (`infrastructure/markdown_chunker.py`, ADR 0009). Nothing runs it yet.
 - **A follow-up outside this repository:** `docs/ARCHITECTURE.md` still describes
   ingestion as a producer only. It is kept identical in all three repositories, so
   it changes in a pair of pull requests, not here.
