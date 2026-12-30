@@ -109,9 +109,9 @@ convention = "pep257"
 [tool.mypy]
 python_version = "3.14"
 strict = true
-# `tools` holds programs run by hand that are no part of the service.
-files = ["src", "tests", "tools"]
-mypy_path = "src:tools"
+# `tools` and `evaluation` hold programs run by hand, no part of the service.
+files = ["src", "tests", "tools", "evaluation"]
+mypy_path = "src:tools:evaluation"
 warn_unreachable = true
 enable_error_code = [
     "ignore-without-code",
@@ -126,7 +126,7 @@ testpaths = ["tests"]
 # Retrieval ADR 0002.
 addopts = "--strict-markers"
 # The consumer's tests reuse the in-memory ports of the use cases' tests.
-pythonpath = ["tests/unit/application", "tools"]
+pythonpath = ["tests/unit/application", "tools", "evaluation"]
 markers = [
     "integration: starts a real container; needs a Docker daemon",
 ]
