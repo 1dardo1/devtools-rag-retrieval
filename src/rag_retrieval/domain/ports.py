@@ -1,6 +1,7 @@
 """What the use cases need from outside, in the domain's own words."""
 
 from collections.abc import Sequence
+from datetime import datetime
 from typing import Protocol
 
 from rag_retrieval.domain.entities import Chunk, IndexedDocument, RetrievedChunk
@@ -47,7 +48,16 @@ class EmbeddingProvider(Protocol):
         """Return a question's embedding; a model may treat it unlike a passage."""
 
 
-class VectorStore(Protocol):
+class ChunkSearch(Protocol):
+    """Finds the chunks closest to a question."""
+
+    def search(
+        self, query: Query, embedding: Embedding, limit: int
+    ) -> Sequence[RetrievedChunk]:
+        """Return chunks of the query's collection only, best first."""
+
+
+class VectorStore(ChunkSearch, Protocol):
     """Holds the indexed chunks and searches them."""
 
     def contains(self, document_id: DocumentId) -> bool:
@@ -61,10 +71,21 @@ class VectorStore(Protocol):
     ) -> None:
         """Write the document, replacing every chunk already held for it."""
 
-    def search(
-        self, query: Query, embedding: Embedding, limit: int
-    ) -> Sequence[RetrievedChunk]:
-        """Return chunks of the query's collection only, best first."""
+
+class TemporaryStore(ChunkSearch, Protocol):
+    """Holds documents until an instant, and then nothing of them."""
+
+    def contains(self, document_id: DocumentId) -> bool:
+        """Say whether the document is still held."""
+
+    def keep(
+        self,
+        document: IndexedDocument,
+        chunks: Sequence[Chunk],
+        embeddings: Sequence[Embedding],
+        until: datetime,
+    ) -> None:
+        """Hold the document until then; if it has passed, not at all."""
 
 
 class IndexedCorpus(Protocol):

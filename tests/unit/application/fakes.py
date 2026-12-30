@@ -1,6 +1,7 @@
 """Hand-written, in-memory implementations of the ports."""
 
 from collections.abc import Sequence
+from datetime import datetime
 
 from rag_retrieval.domain.entities import Chunk, IndexedDocument, RetrievedChunk
 from rag_retrieval.domain.values import DocumentId, Embedding, Query
@@ -65,6 +66,24 @@ class InMemoryVectorStore:
             for chunk, held in self.entries[document_id]
         ]
         return sorted(found, key=lambda hit: hit.score, reverse=True)[:limit]
+
+
+class KeepingStore(InMemoryVectorStore):
+    """A `TemporaryStore` that never forgets, and says until when it would."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.until: datetime | None = None
+
+    def keep(
+        self,
+        document: IndexedDocument,
+        chunks: Sequence[Chunk],
+        embeddings: Sequence[Embedding],
+        until: datetime,
+    ) -> None:
+        self.until = until
+        self.store(document, chunks, embeddings)
 
 
 class RecordingLLM:
