@@ -91,9 +91,11 @@ function element(tag, text) {
 const item = /^(\s*)([*+-]|\d+[.)])\s+(.*)$/;
 
 function inline(node, text) {
-  text.split(/(`[^`]+`|\*\*(?:`[^`]*`|[^*`]|\*(?!\*))+\*\*)/).forEach((part, index) => {
+  text.split(/(```[^`]+```|`[^`]+`|\*\*(?:`[^`]*`|[^*`]|\*(?!\*))+\*\*)/).forEach((part, index) => {
     if (index % 2 === 0) node.append(part);
-    else if (part.startsWith("`")) node.append(element("code", part.slice(1, -1)));
+    else if (part.startsWith("`")) {
+      node.append(element("code", part.replace(/^`+|`+$/g, "")));
+    }
     else {
       const bold = element("strong", "");
       inline(bold, part.slice(2, -2));
@@ -108,22 +110,28 @@ function showAnswer(text) {
   let lists = [];
   let paragraph = null;
   let code = null;
-  for (const line of text.split("\n")) {
-    const fence = line.match(/^(\s*)```/);
+  for (const raw of text.split(/\r?\n/)) {
     if (code) {
-      if (fence) code = null;
+      const line = raw;
+      if (/^\s*```/.test(line)) code = null;
       else {
         const spaces = line.length - line.trimStart().length;
         code.node.append(line.slice(Math.min(spaces, code.indent)) + "\n");
       }
       continue;
     }
+    // A fence opens at a line's start or end; text before it is prose.
+    const fence = raw.match(/^([^`]*)```[^`]*$/);
+    const line = fence ? fence[1].trimEnd() : raw;
+    if (!fence || line) prose(line);
     if (fence) {
-      code = { node: element("pre", ""), indent: fence[1].length };
+      code = { node: element("pre", ""), indent: line ? 0 : fence[1].length };
       (lists.length ? lists.at(-1).last : answer).append(code.node);
       paragraph = null;
-      continue;
     }
+  }
+
+  function prose(line) {
     const listed = line.match(item);
     const heading = line.match(/^#{1,6}\s+(.*)$/);
     if (listed) {
@@ -163,7 +171,7 @@ function showAnswer(text) {
 
 // The numbers the answer cites, not those inside its code.
 function cited(text) {
-  const prose = text.replace(/```[\s\S]*?(```|$)|`[^`]*`/g, " ");
+  const prose = text.replace(/```[\s\S]*?(```|$)|`[^`\n]*`/g, " ");
   const numbers = new Set();
   for (const [, list] of prose.matchAll(/\[(\d+(?:\s*,\s*\d+)*)\]/g)) {
     list.split(",").forEach((number) => numbers.add(Number(number)));
