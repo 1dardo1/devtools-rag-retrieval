@@ -1,6 +1,8 @@
 # Proposal: the retrieval repository's toolchain scaffold
 
-- **Status:** Proposed. Nothing here is approved, and nothing here is code.
+- **Status:** Done. Its five pull requests are merged. Carlos approved the third,
+  fourth and fifth on 2026-11-27; decisions 1 to 6 are recorded in ADR 0002. The text
+  below describes the repository before them.
 - **Scope:** what the scaffold contains, how it differs from the ingestion
   service's toolchain, how it consumes `rag_contracts`, and in which pull
   requests it lands. `ARCHITECTURE.md` §5 Phase 0 gives the reason it comes

@@ -1,7 +1,7 @@
 # Proposal: the Qdrant adapter
 
 - **Status:** Approved by Carlos on 2026-12-29, with the recommended answer to every
-  question. Recorded in ADR 0012.
+  question. Recorded in ADR 0012. Built, and in use on a free cluster.
 - **Date:** 2026-12-29
 - **Scope:** `ARCHITECTURE.md` Phase 9: the adapter behind `VectorStore` on a free
   cluster (ADR 0008): index, filters, hybrid search. The port and the domain do not

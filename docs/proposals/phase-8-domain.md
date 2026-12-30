@@ -2,7 +2,8 @@
 
 - **Status:** Accepted by Carlos on 2026-12-29, with its recommendations:
   synchronous ports and use cases, one collection per question, and no library or
-  version filter in `Query` yet.
+  version filter in `Query` yet. Built, and recorded in ADRs 0003 to 0005. The ports
+  have grown since: `domain/ports.py` is the current list.
 - **Date:** 2026-12-29
 - **Scope:** `ARCHITECTURE.md` Phase 8: the entities `Chunk`, `IndexedDocument` and
   `Query`, the ports, and the use cases `IndexDocument` and `AnswerQuery`, tested

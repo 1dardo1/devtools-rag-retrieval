@@ -2,9 +2,10 @@
 
 - **Status:** Approved by Carlos on 2026-12-29 with every recommended answer,
   changed for the deployment approved with it: a `--once` mode (decision 5).
-  Recorded in ADRs 0010 and 0011. The content fetch, the consumer and the command
-  are written. The command does not wire the model adapters yet. Also approved by
-  Carlos: a `--once` run that leaves an entry pending exits 1 (decision 5).
+  Recorded in ADRs 0010 and 0011. Also approved by Carlos: a `--once` run that
+  leaves an entry pending exits 1 (decision 5). Built and wired, and it has run
+  against the real services, started by hand: there is no schedule. Everything under
+  "What it waits on" has since arrived.
 - **Date:** 2026-12-29
 - **Scope:** `ARCHITECTURE.md` Phase 9, first part: reading `documents.events`,
   calling `IndexDocument`, and fetching content over HTTP (contracts ADR 0010).

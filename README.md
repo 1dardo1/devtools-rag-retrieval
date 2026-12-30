@@ -1,14 +1,57 @@
 # devtools-rag-retrieval
-Retrieval and answering service for a RAG system over developer documentation. Idempotent event consumer, hybrid search on Qdrant, and quantitative evaluation with Ragas.
 
-**Status:** it runs at https://devtools-rag-retrieval.onrender.com, on free plans
-only; asking needs an access key. New documents are indexed by a workflow run by
-hand. The ingestion service and the event contract live in `devtools-rag-ingestion`
-and `devtools-rag-contracts`.
+Ask a question about FastAPI, Pydantic, uv, Redis or pytest and get an answer taken
+from their documentation, with its sources. If the documentation it holds does not
+cover the question, it is told to say so instead of guessing.
+
+This is the reading half of a RAG system (retrieval-augmented generation: find the
+relevant text first, then let a language model answer from it alone). It indexes the
+documents the other half accepts, and answers questions about them.
+
+| Repository | What it does |
+|---|---|
+| [`devtools-rag-ingestion`](https://github.com/1dardo1/devtools-rag-ingestion) | Accepts and stores documents, and announces each one |
+| [`devtools-rag-contracts`](https://github.com/1dardo1/devtools-rag-contracts) | The events the two services exchange |
+| `devtools-rag-retrieval`, this one | Indexes the documents and answers questions |
+
+**It runs at https://devtools-rag-retrieval.onrender.com**, on free plans only. It
+holds 39 pages, in 982 passages. New documents are indexed when a person starts a run.
 
 **Measured on 2026-12-30:** the right pages reached the model for 37 of 39
 questions, in 3.3 seconds per answer (median), at no cost. [What that does and does
 not show](#results).
+
+**New to RAG?** [How it works](docs/HOW-IT-WORKS.md) follows a page, a question and
+an uploaded file through the service, step by step.
+
+## Try it
+
+Open https://devtools-rag-retrieval.onrender.com. The page shows what the corpus
+holds. Asking needs an access key, which the page asks for once; a guest link carries
+one. After 15 quiet minutes the service sleeps, and the first visit takes about a
+minute.
+
+From a terminal:
+
+```
+curl https://devtools-rag-retrieval.onrender.com/corpus
+
+curl -X POST https://devtools-rag-retrieval.onrender.com/query \
+  -H 'Content-Type: application/json' -H "X-API-Key: $QUERY_API_KEY" \
+  -d '{"question": "How do I write a field validator?"}'
+```
+
+And about a document of your own, with the `upload_id` the first command returns:
+
+```
+curl -X POST https://devtools-rag-retrieval.onrender.com/uploads \
+  -H 'Content-Type: application/octet-stream' -H "X-API-Key: $QUERY_API_KEY" \
+  --data-binary @notes.md
+
+curl -X POST https://devtools-rag-retrieval.onrender.com/query \
+  -H 'Content-Type: application/json' -H "X-API-Key: $QUERY_API_KEY" \
+  -d '{"question": "What do my notes say?", "upload_id": "..."}'
+```
 
 ## The query API
 
@@ -24,11 +67,15 @@ GET  /corpus  what the index holds, by library; no key, kept for 10 minutes
 GET  /        a page to ask from a browser
 ```
 
+`sources` lists every passage the model was given, numbered as the answer cites them;
+the answer may not cite them all. `/docs` describes the API.
+
 A question with `"upload_id"` is about that document and nothing else. A document
 is a PDF with text, or UTF-8 text or Markdown, of at most 2 MB and 200,000
 characters. Only its text is kept, in memory: it is gone at 00:00 UTC, or sooner if
 the service restarts, which Render's free plan does after 15 idle minutes. Its text
-goes to Cloudflare. Without `QUERY_API_KEY` there is no `POST /uploads` (ADR 0017).
+goes to Cloudflare. Without `QUERY_API_KEY` there is no `POST /uploads`
+([ADR 0017](docs/adr/0017-uploaded-documents-live-in-memory-until-midnight.md)).
 
 With `QUERY_API_KEY` set, `POST /query` needs it in the `X-API-Key` header, and
 the page asks for it once and keeps it in the browser. Unset, anyone can ask.
@@ -36,10 +83,11 @@ Use a long random value: nothing limits wrong guesses.
 
 `QUERY_GUEST_KEY`, a second value, is for people you give a link to:
 `https://<service>/#key=<guest key>`. All guests share 20 questions and 5
-uploads a day, counted in memory, so a restart starts the count again. Change the key to cut
-the old link off. Use letters and numbers only in it: it travels in an address.
+uploads a day, counted in memory, so a restart starts the count again. It is refused
+unless a different `QUERY_API_KEY` is set. Change the key to cut the old link off.
+Use letters and numbers only in it: it travels in an address.
 
-`answer` is plain text. An error is `{"code": "...", "detail": "..."}`:
+Treat `answer` as plain text. An error is `{"code": "...", "detail": "..."}`:
 
 | Status | Code | Meaning |
 |---|---|---|
@@ -53,41 +101,55 @@ the old link off. Use letters and numbers only in it: it travels in an address.
 | 422 | `unreadable_document` | A damaged PDF, or one with a password |
 | 422 | `invalid_request` | Not a question of 1 to 500 characters |
 | 429 | `too_many_questions` | 5 a minute or 100 a day; see `Retry-After` |
-| 429 | `too_many_uploads` | 10 a day, 5 of them by guests |
+| 429 | `too_many_uploads` | 10 a day, 5 of them by guests; or 50 attempts |
 | 500 | `internal_error` | A defect |
 | 502 | `provider_error` | A provider could not do its part |
 | 503 | `allowance_spent` | The free allowance is spent until 00:00 UTC |
 | 503 | `temporarily_unavailable` | A provider is unreachable or busy |
 | 503 | `busy` | 2 questions are already being answered, or a document being read |
 
+On Render, its firewall stands in front and refuses some files by their content, with
+a `403` and an HTML page of its own: this README, uploaded on 2026-12-30, was one.
+
 Past about 100 open connections the server answers a plain-text `503`. The limits
-are for the whole service and held in memory (ADR 0014).
+are for the whole service and held in memory
+([ADR 0014](docs/adr/0014-the-query-endpoint-is-public-with-limits-and-one-fixed-collection.md)).
 
-### Running it
+## Running it
 
-It needs a Qdrant and a Cloudflare account for the answers. Embeddings come from
-the same account (`EMBEDDING_PROVIDER=cloudflare`) or, for development, from an
-Ollama with the `bge-m3` model (`ollama`). Each has its own index.
-
-One real call on 2026-12-30 confirmed the request and answer of both Cloudflare
-models. The deployed service answered a question on 2026-12-30. The refusal of a spent
-allowance has not been observed.
-
-| Variable | What it is |
-|---|---|
-| `QUERY_COLLECTION_ID` | The one collection questions are asked of |
-| `EMBEDDING_PROVIDER` | `cloudflare` or `ollama` |
-| `QUERY_API_KEY` | What a question has to send in `X-API-Key`; unset, none |
-| `QUERY_GUEST_KEY` | A second key, limited to 20 questions a day |
-| `REWRITE_QUESTIONS` | `true` to search for the model's rewriting of a question too; off by default |
-| `OLLAMA_URL` | Where Ollama listens; only for `ollama` |
-| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | For the model and the hosted embeddings |
-| `QDRANT_URL`, `QDRANT_API_KEY` | The key only for a cluster |
+You need Python 3.14, [`uv`](https://docs.astral.sh/uv/), a Qdrant 1.20 or
+later, and a Cloudflare account with a Workers AI token, whose free plan is enough.
 
 ```
 uv sync --locked
 uv run python -m rag_retrieval.main --port 8000
 ```
+
+It exits 2 if a setting is missing or not usable; the log says which are missing.
+
+### Settings
+
+They are read from the environment ([`config.py`](src/rag_retrieval/config.py)). An
+empty variable counts as a missing one.
+
+| Variable | Used by | What it is |
+|---|---|---|
+| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | API, consumer, evaluation | The account of the model and the embeddings |
+| `QDRANT_URL` | API, consumer, evaluation | Where the index is |
+| `QDRANT_API_KEY` | API, consumer, evaluation | Only for a cluster; sent only over `https`, or to this machine |
+| `QUERY_COLLECTION_ID` | API, evaluation | The one collection questions are asked of |
+| `EMBEDDING_PROVIDER` | API | `cloudflare` or `ollama`; required |
+| `OLLAMA_URL` | API | Where Ollama listens; only for `ollama` |
+| `QUERY_API_KEY` | API | What a question has to send in `X-API-Key`; unset, anyone can ask |
+| `QUERY_GUEST_KEY` | API | A second key, limited to 20 questions a day |
+| `REWRITE_QUESTIONS` | API | `true` to search for the model's rewriting of a question too; off by default, and [not measured yet](docs/proposals/question-rewriting.md) |
+| `REDIS_URL` | consumer | The Redis that holds `documents.events` |
+| `INGESTION_BASE_URL` | consumer, corpus loader | The ingestion service |
+| `WRITE_API_KEY` | corpus loader | Ingestion's write key. The service never uses it |
+
+`ollama` embeds with the `bge-m3` model on your own machine. **The consumer does not
+fill its index**: it always writes Cloudflare's. With `ollama`, every question about
+the corpus is declined, and that adapter has not been tried against a real Ollama.
 
 ### With Docker
 
@@ -96,49 +158,54 @@ CLOUDFLARE_ACCOUNT_ID=... CLOUDFLARE_API_TOKEN=... docker compose up --wait
 ```
 
 This starts the API on `127.0.0.1:8001` and an empty Qdrant on `127.0.0.1:6333`.
-To answer anything, the consumer has to fill it, run outside Compose with that
-`QDRANT_URL`, and `QUERY_COLLECTION_ID` has to name the collection it indexed.
-Until then every question is answered "The corpus does not cover this question."
+Until something is indexed, every question is answered "The corpus does not cover this
+question." To fill it:
 
-**Fill it from a local Redis only**: start ingestion's Compose stack and run the
-consumer with `REDIS_URL=redis://127.0.0.1:6379/0` and
-`INGESTION_BASE_URL=http://127.0.0.1:8000`. With the production `REDIS_URL` it
-would acknowledge documents that the deployed index never gets.
+1. Start ingestion's own Compose stack. It serves its API on `127.0.0.1:8000` and a
+   Redis on `127.0.0.1:6379`.
+2. Load the corpus with `INGESTION_BASE_URL=http://127.0.0.1:8000` and any value in
+   `WRITE_API_KEY` ([below](#the-corpus)). It prints the collection's id.
+3. Run the consumer with `REDIS_URL=redis://127.0.0.1:6379/0`, the same
+   `INGESTION_BASE_URL` and `QDRANT_URL=http://127.0.0.1:6333`
+   ([below](#the-consumer)).
+4. Start this stack again with `QUERY_COLLECTION_ID` set to that id.
+
+These steps follow from the code and the two Compose files; they have not been run as
+a whole.
 
 ### On Render
 
 `render.yaml` describes a free web service in Frankfurt that deploys `main` once
-its checks pass (ADR 0011). Its secrets are `QUERY_COLLECTION_ID`,
-`CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `QDRANT_URL`, `QDRANT_API_KEY`
-`QUERY_API_KEY` and, for guests, `QUERY_GUEST_KEY`; none of them is in the repository. Render asks for them when
-the Blueprint is created; one added later is set by hand in the service's
-Environment tab. The demonstration is the page at `/`; `/docs` describes the API.
+its checks pass ([ADR 0011](docs/adr/0011-deploy-on-free-plans-and-drain-the-stream-from-github-actions.md)).
+Its secrets are `QUERY_COLLECTION_ID`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`,
+`QDRANT_URL`, `QDRANT_API_KEY`, `QUERY_API_KEY` and, for guests, `QUERY_GUEST_KEY`;
+none of them is in the repository. Render asks for them when the Blueprint is created;
+one added later is set by hand in the service's Environment tab.
 
-**The service sleeps after 15 minutes without traffic and takes about a minute to
-wake.** The free plan's 750 hours a month are per workspace, shared with
-ingestion if both are in one.
+The free plan's 750 hours a month are per workspace, shared with ingestion if both are
+in one.
 
 ## The consumer
 
-`uv run python -m rag_retrieval.consumer --once` drains `documents.events`:
-it fetches each document from ingestion, chunks it, embeds it with Cloudflare,
-indexes it into Qdrant and publishes the result. It exits 0 when the stream is
-drained, 1 if Redis or Qdrant failed or an entry was left pending, and 2 on bad
-configuration.
+```
+uv run python -m rag_retrieval.consumer --once
+```
 
-It needs `REDIS_URL`, `INGESTION_BASE_URL`, `CLOUDFLARE_ACCOUNT_ID`,
-`CLOUDFLARE_API_TOKEN`, `QDRANT_URL` and, for a cluster, `QDRANT_API_KEY`. Every
-document on the stream is embedded, which spends the free allowance.
+It drains the stream `documents.events`: it fetches each document from ingestion, cuts
+it into passages, embeds them with Cloudflare, stores them in Qdrant and publishes the
+result, which ingestion records. It creates the index if there is none. Without
+`--once` it keeps waiting for more.
 
-The `Consumer` workflow runs it by hand, from the Actions tab, on `main` only.
-Its job uses the environment `consumer`, and takes those variables from that
-environment's secrets or the repository's. It has no schedule yet (ADR 0011).
+It exits 0 when the stream is drained, 1 if Redis or Qdrant failed or an entry was left
+to try again, and 2 on bad configuration. Every document is embedded, which spends the
+free allowance.
 
-**Run it on your machine against a local Redis only**, such as the one in
-ingestion's `compose.yaml` (`redis://127.0.0.1:6379/0`, with `INGESTION_BASE_URL`
-its local API). With the production `REDIS_URL` and a local `QDRANT_URL` it
-would index each document on your machine, report it as indexed and acknowledge
-it: the deployed index would never get it.
+The `Consumer` workflow runs it from the Actions tab, on `main` only, with the secrets
+of the environment `consumer`. It has no schedule yet.
+
+**Run it on your machine against a local Redis only.** With the production `REDIS_URL`
+and a local `QDRANT_URL` it would index each document on your machine, report it as
+indexed and acknowledge it: the deployed index would never get it.
 
 ## The corpus
 
@@ -149,10 +216,16 @@ text once converted to Markdown. The text itself is not committed.
 write API. It is a program run by hand, not part of the service.
 
 ```
-uv run python tools/load_corpus.py --dry-run
+uv run python tools/load_corpus.py --dry-run               # reads the pages, uploads nothing
+uv run python tools/load_corpus.py                         # the first time
+uv run python tools/load_corpus.py --collection-id <id>    # every time after
 ```
 
-The `Load corpus` workflow runs it with `INGESTION_BASE_URL` and `WRITE_API_KEY`.
+It needs `INGESTION_BASE_URL` and `WRITE_API_KEY`, except for a dry run. The `Load
+corpus` workflow runs it too. Loading only submits the pages: run the consumer
+afterwards to index them, once ingestion's relay has announced them. Running it again
+adds nothing that is already there.
+
 The first run prints the collection's id; give it to every later run. If that id
 was never printed, give a new `collection_name` instead.
 
@@ -168,7 +241,8 @@ notice, a link to its licence and a line saying it was converted and modified.
 
 Each uploaded document keeps its page's address in `source_url`. The sites serve
 their latest version, which may be newer than the version recorded: a page whose
-text changed is left out and the run fails. `--pin` records the new text, to be
+text changed is left out and the run fails, unless `--accept-changes` is given, which
+adds the new text beside the old one. `--pin` records the new text, to be
 reviewed as a change to the manifest.
 
 ## Evaluation
@@ -183,6 +257,9 @@ harder ones.**
 uv sync --locked --group evaluation
 uv run python evaluation/run.py            # --rewrite to rewrite questions first
 ```
+
+A run spends about a quarter of the day's free allowance, which the public service
+shares.
 
 It asks each question of the indexed corpus and writes `evaluation-report.md`:
 whether a right page was among the five passages sent to the model (hit@5 and
@@ -228,3 +305,22 @@ What weakens these figures:
   a rate.
 - An AI agent, not a person, checked the five declined answers and described the two
   misses.
+
+## Working on it
+
+```
+uv sync --locked --all-groups
+uv run ruff check
+uv run ruff format --check .
+uv run mypy
+uv run coverage run -m pytest
+uv run coverage report
+```
+
+Tests marked `integration` start a real Redis and Qdrant and need Docker. Without it,
+run `uv run pytest -m "not integration"`. No test calls Cloudflare.
+
+The code is hexagonal: `domain/` holds the types and the ports, `application/` the use
+cases, `infrastructure/` the adapters and `api/` the routes. The decisions are in
+[`docs/adr/`](docs/adr/), the whole system in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
+and the way of working in [`docs/COLLABORATION.md`](docs/COLLABORATION.md).
