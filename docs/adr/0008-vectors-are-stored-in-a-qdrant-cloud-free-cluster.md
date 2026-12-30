@@ -1,7 +1,7 @@
 # 8. Vectors are stored in a Qdrant Cloud free cluster
 
 - **Status:** Accepted
-- **Last revised:** 2026-12-29
+- **Last revised:** 2026-12-30
 
 ## Context
 
@@ -37,7 +37,8 @@ documentation says it is not charged. Carlos accepts this.
 **Negative: the cluster is suspended after one week without use and deleted after
 four weeks without being reactivated.** A deleted index has to be rebuilt, which
 spends the embedding allowance of ADR 0007. ADR 0012 has each consumer run read
-from it, which does nothing until the consumer is scheduled.
+from it, but the consumer runs only by hand (ADR 0011), so nothing keeps the
+cluster in use on its own.
 
 **Unverified:**
 
