@@ -56,7 +56,7 @@ class _Judge:
 
 _QUESTIONS = [
     Question(1, "known?", True, ("https://right/",), "yes"),
-    Question(2, "elsewhere?", True, ("https://other/",), "no"),
+    Question(2, "elsewhere?", True, ("https://other/",), "no", kind="hard"),
     Question(3, "unknowable?", False, (), "refuse"),
 ]
 
@@ -78,6 +78,8 @@ def test_each_question_is_asked_and_only_answerable_ones_judged() -> None:
     report = run.render(results, _QUESTIONS, judge)
     assert "accepted them on 2026-12-30 without verifying each himself" in report
     assert "hit@5 | 1/2" in report
+    assert "hit@5, detail | 1/1" in report
+    assert "hit@5, hard | 0/1" in report
     assert "MRR@5 | 0.50" in report
     assert "faithfulness | 1.00 (2 judged)" in report
     assert "the model's answer" in report

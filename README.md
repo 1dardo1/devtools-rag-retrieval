@@ -169,9 +169,11 @@ reviewed as a change to the manifest.
 
 ## Evaluation
 
-`evaluation/questions.json` holds 27 questions the corpus answers and 5 it does
-not. **An AI agent checked their expected answers against the documentation, and
-Carlos accepted them on 2026-12-30 without verifying each himself.**
+`evaluation/questions.json` holds 39 questions the corpus answers and 5 it does
+not. Twelve are harder: basic, in Spanish, misspelt, or needing two pages. **An AI
+agent checked the expected answers against the documentation. Carlos accepted the
+first 32 on 2026-12-30 without verifying each himself; no person has verified the
+harder ones.**
 
 ```
 uv sync --locked --group evaluation

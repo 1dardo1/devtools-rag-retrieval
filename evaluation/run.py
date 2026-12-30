@@ -177,8 +177,9 @@ def render(
         "# Evaluation report",
         "",
         f"Run on {datetime.now(tz=UTC):%Y-%m-%d %H:%M} UTC. **The expected answers "
-        "were checked against the documentation by an AI agent, and Carlos "
-        "accepted them on 2026-12-30 without verifying each himself.**",
+        "were checked against the documentation by an AI agent. For questions 1 to "
+        "32, Carlos accepted them on 2026-12-30 without verifying each himself; no "
+        "person has verified the rest.**",
         "",
     ]
     if nothing_retrieved(results):
@@ -193,13 +194,14 @@ def render(
             "daily allowance was spent, or the run failed.",
             "",
         ]
-    found = sum(rank > 0 for rank in ranks)
+    found = sum(hit(r.question, r.retrieved) for r in scored)
     faithful = f"{mean(scores):.2f} ({len(scores)} judged)" if scores else "none judged"
     latency = f"{median(seconds):.1f} / {max(seconds):.1f}" if seconds else "none"
     lines += [
         "| Measure | Value |",
         "| --- | --- |",
         f"| hit@5 | {found}/{len(ranks)} |",
+        *_by_kind(scored),
         "| answerable questions that failed, not scored "
         f"| {len(answerable) - len(scored)} |",
         f"| MRR@5 | {mean(ranks):.2f} |" if ranks else "| MRR@5 | none |",
@@ -215,13 +217,15 @@ def render(
         "- The corpus is small and was chosen from the pages the questions came "
         "from, which flatters retrieval.",
         "- The judge is the model that wrote the answers.",
-        "- hit@5 and MRR look at the passages sent to the model, counted by page.",
+        "- hit@5 and MRR look at the passages sent to the model, counted by page. A "
+        "question that needs two pages is a hit only with both; its rank is that of "
+        "the first.",
         "- Qdrant's pages are left out of the corpus and no question rests on them.",
         "",
         "## Answerable questions",
         "",
-        "| # | page found | reciprocal rank | faithfulness | seconds | note |",
-        "| --- | --- | --- | --- | --- | --- |",
+        "| # | kind | page found | reciprocal rank | faithfulness | seconds | note |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
     ]
     for result in answerable:
         score = "-" if result.faithfulness is None else f"{result.faithfulness:.2f}"
@@ -230,7 +234,8 @@ def render(
         if result.failed:
             found_it = rank = "-"
         lines.append(
-            f"| {result.question.id} | {found_it} | {rank} | {score} "
+            f"| {result.question.id} | {result.question.kind} | {found_it} "
+            f"| {rank} | {score} "
             f"| {result.seconds:.1f} | {result.note} |"
         )
     lines += ["", "## Questions without an answer, to mark by hand", ""]
@@ -241,6 +246,15 @@ def render(
     for result in answerable:
         lines += _quoted(result)
     return "\n".join(lines).rstrip() + "\n"
+
+
+def _by_kind(scored: Sequence[Result]) -> list[str]:
+    """Count the hits of each kind of question, so an easy kind hides no other."""
+    lines = []
+    for kind in dict.fromkeys(r.question.kind for r in scored):
+        hits = [hit(r.question, r.retrieved) for r in scored if r.question.kind == kind]
+        lines.append(f"| hit@5, {kind} | {sum(hits)}/{len(hits)} |")
+    return lines
 
 
 def _quoted(result: Result) -> list[str]:

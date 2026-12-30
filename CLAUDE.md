@@ -178,7 +178,7 @@ container.
   both adapters report it as `AnswerUnavailable` with `ALLOWANCE_SPENT`.
 - **39 pages are indexed** (2026-12-30: 34 by consumer run 52739798897, then the
   five introduction pages), and ingestion recorded the results.
-- **Next:** Carlos sets `QUERY_GUEST_KEY` on Render; the evaluation.
+- **Next:** the evaluation with the harder questions, and its figures in the README.
 
 - **Sentry and LLM traces are postponed** (ADR 0015).
 - **The corpus loader and the evaluation are built** (ADR 0016).
@@ -186,9 +186,11 @@ container.
   ingestion's write API with `WRITE_API_KEY`, which the service never does or
   holds. **The `Load corpus` workflow uploaded 34 pages on 2026-12-30** (run
   52734941539), Qdrant's 6 left out. `evaluation/run.py` needs
-  `uv sync --locked --all-groups` and has not been run against the real services.
+  `uv sync --locked --all-groups`. **The `Evaluate` workflow ran on 2026-12-30** (run
+  52770804696): hit@5 27/27, faithfulness 1.00, about 1,700 neurons. Twelve harder
+  questions (33 to 44) were added after it and have not been asked yet.
   An AI agent checked the answers of its questions against the documentation, and
-  Carlos accepted them on 2026-12-30 without verifying each himself.
+  Carlos accepted those of 1 to 32 on 2026-12-30 without verifying each himself.
 
 **Keep this section current.** It is the first thing a new session reads, and a
 stale one sends the work in the wrong direction.

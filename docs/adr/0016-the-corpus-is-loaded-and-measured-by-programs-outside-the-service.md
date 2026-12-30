@@ -72,7 +72,12 @@ Asked "what is Pydantic", the system could not say: the pages were all details.
 So an introduction page of each library but Qdrant was added the same day,
 approved by Carlos. Rejected: letting the model answer from what it knows, which
 leaves the answer without a source. Redis has its Streams introduction only.
-The evaluation has not been run.
+
+**The evaluation ran the same day** (run 52770804696): the right page was among the
+passages for all 27 answerable questions, which says more of the questions than of
+the system. Carlos then approved twelve harder ones: basic, in Spanish, misspelt,
+and needing two pages, which count as found only with both. The report counts each
+kind apart. Rejected: tuning the search first, since no change could have shown.
 
 ## Consequences
 
@@ -89,7 +94,8 @@ run against the real model.
 
 **Negative: no person has verified the expected answers one by one.** An AI
 agent checked them against the documentation, and Carlos accepted them on
-2026-12-30 without verifying each himself.
+2026-12-30 without verifying each himself. Those of the twelve harder questions
+were written and checked by an AI agent alone.
 
 **Negative: the corpus drifts.** The sites serve their latest version, so a later
 load can find changed pages. Taking their new text adds a second document beside
