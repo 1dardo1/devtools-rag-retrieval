@@ -50,6 +50,9 @@ dev = [
     # A real Redis and Qdrant for the adapters' tests. ADRs 0010 and 0012.
     "testcontainers[qdrant,redis]>=4.15.0",
 ]
+# Only the evaluation command needs it. Set `RAGAS_DO_NOT_TRACK=true`: it sends
+# usage events otherwise.
+evaluation = ["ragas>=0.4.4"]
 
 # Retrieval ADR 0002 records where this toolchain differs from the ingestion
 # service's; everything not named there follows ingestion's ADRs 0002 to 0006,
