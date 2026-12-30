@@ -34,8 +34,17 @@ _QUESTION_TIMEOUT_SECONDS = 30.0
 _log = logging.getLogger(__name__)
 
 
-class EmbeddingError(Exception):
-    """The texts could not be embedded."""
+class EmbeddingError(AnswerUnavailable):
+    """The texts could not be embedded, and why, for a person waiting on it."""
+
+    def __init__(
+        self,
+        message: str,
+        reason: UnavailableReason = UnavailableReason.PROVIDER_ERROR,
+    ) -> None:
+        """Keep the message, which the log of a failed document shows."""
+        super().__init__(reason)
+        self.args = (message,)
 
 
 class _TemporaryError(Exception):
@@ -44,21 +53,6 @@ class _TemporaryError(Exception):
 
 class _AllowanceSpentError(EmbeddingError):
     """The provider's allowance is spent: another attempt would be refused too."""
-
-
-class _QuestionNotEmbeddedError(EmbeddingError, AnswerUnavailable):
-    """An `EmbeddingError` a person is waiting on, so it also says why."""
-
-    def __init__(self, error: EmbeddingError) -> None:
-        """Keep the message, and call a failure that was retried temporary."""
-        if isinstance(error, _AllowanceSpentError):
-            reason = UnavailableReason.ALLOWANCE_SPENT
-        elif isinstance(error.__cause__, _TemporaryError):
-            reason = UnavailableReason.TEMPORARILY_UNAVAILABLE
-        else:
-            reason = UnavailableReason.PROVIDER_ERROR
-        AnswerUnavailable.__init__(self, reason)
-        self.args = error.args
 
 
 class _NoRedirects(urllib.request.HTTPRedirectHandler):
@@ -120,14 +114,11 @@ class HttpEmbeddings(ABC):
 
     def embed_question(self, question: str) -> Embedding:
         """Return the question's embedding; `bge-m3` needs no instruction."""
-        try:
-            [embedding] = self._embed(
-                [question],
-                _QUESTION_RETRY_DELAYS_SECONDS,
-                min(self._timeout, _QUESTION_TIMEOUT_SECONDS),
-            )
-        except EmbeddingError as error:
-            raise _QuestionNotEmbeddedError(error) from error
+        [embedding] = self._embed(
+            [question],
+            _QUESTION_RETRY_DELAYS_SECONDS,
+            min(self._timeout, _QUESTION_TIMEOUT_SECONDS),
+        )
         return embedding
 
     @abstractmethod
@@ -158,7 +149,8 @@ class HttpEmbeddings(ABC):
             return self._read(self._post(data, timeout), len(texts))
         except _TemporaryError as error:
             msg = "the embedding provider could not be reached or is refusing"
-            raise EmbeddingError(msg) from error
+            reason = UnavailableReason.TEMPORARILY_UNAVAILABLE
+            raise EmbeddingError(msg, reason) from error
 
     def _post(self, data: bytes, timeout: float) -> bytes:
         """Make one request."""
@@ -181,7 +173,7 @@ class HttpEmbeddings(ABC):
         """Turn an error status into what `_embed` does about it."""
         if self._is_allowance_spent(error):
             msg = "the embedding provider's allowance is spent"
-            return _AllowanceSpentError(msg)
+            return _AllowanceSpentError(msg, UnavailableReason.ALLOWANCE_SPENT)
         if (
             error.code == HTTPStatus.TOO_MANY_REQUESTS
             or error.code >= HTTPStatus.INTERNAL_SERVER_ERROR

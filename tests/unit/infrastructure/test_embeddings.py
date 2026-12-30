@@ -197,6 +197,17 @@ def test_a_passage_batch_gives_up_after_three_retries(
     assert sleeps == [1, 2, 4]
 
 
+def test_a_passage_batch_that_fails_says_why_to_whoever_waits(
+    server: Server, make: Make
+) -> None:
+    server.replies = [Reply(503)]
+
+    with pytest.raises(AnswerUnavailable) as failed:
+        make([].append).embed_passages(["a"])
+
+    assert failed.value.reason is UnavailableReason.TEMPORARILY_UNAVAILABLE
+
+
 def test_a_question_is_retried_only_once(server: Server, make: Make) -> None:
     server.replies = [Reply(503)]
     sleeps: list[float] = []

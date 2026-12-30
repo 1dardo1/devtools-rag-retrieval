@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 
 from rag_retrieval.domain.entities import Answer, RetrievedChunk
-from rag_retrieval.domain.ports import EmbeddingProvider, LLMClient, VectorStore
+from rag_retrieval.domain.ports import ChunkSearch, EmbeddingProvider, LLMClient
 from rag_retrieval.domain.values import Query
 
 _NOT_COVERED = "The corpus does not cover this question."
@@ -17,7 +17,7 @@ class AnswerQuery:
     def __init__(
         self,
         embeddings: EmbeddingProvider,
-        store: VectorStore,
+        store: ChunkSearch,
         llm: LLMClient,
         limit: int,
         max_passage_characters: int = MAX_PASSAGE_CHARACTERS,
