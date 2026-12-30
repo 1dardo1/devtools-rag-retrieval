@@ -4,7 +4,9 @@
 #   CLOUDFLARE_ACCOUNT_ID=... CLOUDFLARE_API_TOKEN=... docker compose up --wait
 #
 # Qdrant starts empty. The consumer, run outside with
-# `QDRANT_URL=http://127.0.0.1:6333`, is what fills it.
+# `QDRANT_URL=http://127.0.0.1:6333`, is what fills it. **Only ever with a local
+# Redis:** with the production `REDIS_URL` it would acknowledge documents the
+# deployed index never gets.
 services:
   qdrant:
     # The version the tests run against.
@@ -30,7 +32,8 @@ services:
       # The collection questions are asked of. All zeros holds nothing.
       QUERY_COLLECTION_ID: ${QUERY_COLLECTION_ID:-00000000-0000-0000-0000-000000000000}
     ports:
-      - "127.0.0.1:8000:8000"
+      # 8001, so that ingestion's Compose stack can keep 8000 beside it.
+      - "127.0.0.1:8001:8000"
     healthcheck:
       test:
         - CMD

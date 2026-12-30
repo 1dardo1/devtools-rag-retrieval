@@ -1,13 +1,16 @@
 """The vector store, against a real Qdrant server, and its connection's rules."""
 
+import threading
 import warnings
 from collections.abc import Iterator, Sequence
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from uuid import uuid4
 
 import pytest
 from qdrant_client import QdrantClient, models
 
 from rag_retrieval.domain.entities import Chunk, IndexedDocument
+from rag_retrieval.domain.errors import AnswerUnavailable, UnavailableReason
 from rag_retrieval.domain.ports import VectorStore
 from rag_retrieval.domain.values import (
     CollectionId,
@@ -330,3 +333,42 @@ def test_blank_space_around_an_api_key_is_dropped(
     connect_qdrant("https://qdrant.example", " key\n")
 
     assert given == ["key"]
+
+
+@pytest.mark.integration
+def test_an_empty_index_finds_nothing(store: QdrantVectorStore) -> None:
+    assert found(store, "text", CollectionId(uuid4())) == []
+
+
+@pytest.mark.integration
+def test_an_index_the_consumer_has_not_created_yet_finds_nothing(
+    client: QdrantClient, name: str
+) -> None:
+    assert found(QdrantVectorStore(client, name), "text", CollectionId(uuid4())) == []
+    assert not client.collection_exists(name)
+
+
+class _NothingHere(BaseHTTPRequestHandler):
+    def do_POST(self) -> None:
+        self.rfile.read(int(self.headers["Content-Length"]))
+        self.send_error(404)
+
+    def do_GET(self) -> None:
+        self.send_error(404)
+
+    def log_message(self, *args: object) -> None:
+        pass
+
+
+def test_a_404_that_is_not_about_a_missing_index_is_an_error() -> None:
+    """A wrong URL must not look like an empty corpus."""
+    with ThreadingHTTPServer(("127.0.0.1", 0), _NothingHere) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        client = connect_qdrant(f"http://127.0.0.1:{server.server_port}", None)
+        store = QdrantVectorStore(client, "chunks")
+        with pytest.raises(AnswerUnavailable) as raised:
+            found(store, "text", CollectionId(uuid4()))
+        client.close()
+        server.shutdown()
+
+    assert raised.value.reason is UnavailableReason.PROVIDER_ERROR

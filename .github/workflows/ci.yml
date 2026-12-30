@@ -142,7 +142,7 @@ jobs:
         run: docker compose up --detach --wait
 
       - name: Ask for its health
-        run: curl --silent --fail --show-error http://127.0.0.1:8000/health
+        run: curl --silent --fail --show-error http://127.0.0.1:8001/health
 
       - name: Show what the stack said
         if: ${{ always() }}

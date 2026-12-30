@@ -63,9 +63,15 @@ uv run python -m rag_retrieval.main --port 8000
 CLOUDFLARE_ACCOUNT_ID=... CLOUDFLARE_API_TOKEN=... docker compose up --wait
 ```
 
-This starts the API on `127.0.0.1:8000` and an empty Qdrant on `127.0.0.1:6333`.
+This starts the API on `127.0.0.1:8001` and an empty Qdrant on `127.0.0.1:6333`.
 To answer anything, the consumer has to fill it, run outside Compose with that
 `QDRANT_URL`, and `QUERY_COLLECTION_ID` has to name the collection it indexed.
+Until then every question is answered "The corpus does not cover this question."
+
+**Fill it from a local Redis only**: start ingestion's Compose stack and run the
+consumer with `REDIS_URL=redis://127.0.0.1:6379/0` and
+`INGESTION_BASE_URL=http://127.0.0.1:8000`. With the production `REDIS_URL` it
+would acknowledge documents that the deployed index never gets.
 
 ### On Render
 
