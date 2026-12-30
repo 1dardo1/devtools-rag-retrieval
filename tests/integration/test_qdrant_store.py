@@ -372,3 +372,36 @@ def test_a_404_that_is_not_about_a_missing_index_is_an_error() -> None:
         server.shutdown()
 
     assert raised.value.reason is UnavailableReason.PROVIDER_ERROR
+
+
+@pytest.mark.integration
+def test_the_documents_of_a_collection_are_listed_once_each(
+    store: QdrantVectorStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("rag_retrieval.infrastructure.qdrant_store._SCROLL_SIZE", 2)
+    mine, other = CollectionId(uuid4()), CollectionId(uuid4())
+    put(store, ["a", "b", "c"], mine)
+    put(store, ["d"], mine)
+    put(store, ["e"], other)
+
+    documents = store.documents(mine)
+
+    assert sorted(document.chunk_count for document in documents) == [1, 3]
+    assert {document.collection_id for document in documents} == {mine}
+    assert {document.metadata for document in documents} == {METADATA}
+
+
+@pytest.mark.integration
+def test_an_index_that_does_not_exist_holds_no_documents(client: QdrantClient) -> None:
+    store = QdrantVectorStore(client, f"missing-{uuid4()}")
+
+    assert store.documents(CollectionId(uuid4())) == []
+
+
+def test_a_cluster_that_is_away_cannot_list_its_documents() -> None:
+    store = QdrantVectorStore(connect_qdrant("http://127.0.0.1:1", None), "any")
+
+    with pytest.raises(AnswerUnavailable) as failed:
+        store.documents(CollectionId(uuid4()))
+
+    assert failed.value.reason is UnavailableReason.TEMPORARILY_UNAVAILABLE

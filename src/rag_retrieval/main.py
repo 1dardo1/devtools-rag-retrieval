@@ -17,6 +17,7 @@ from pydantic import ValidationError
 
 from rag_retrieval.api.app import create_app
 from rag_retrieval.application.answer_query import AnswerQuery
+from rag_retrieval.application.describe_corpus import DescribeCorpus
 from rag_retrieval.config import (
     CloudflareSettings,
     OllamaSettings,
@@ -105,6 +106,7 @@ def _build() -> FastAPI:
         CollectionId(query.query_collection_id),
         api_key=None if api_key is None else api_key.get_secret_value(),
         guest_key=None if guest_key is None else guest_key.get_secret_value(),
+        describe_corpus=DescribeCorpus(store),
     )
 
 

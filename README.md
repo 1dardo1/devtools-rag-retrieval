@@ -15,6 +15,7 @@ POST /query   {"question": "How do I write a field validator?"}
                "source_library": "pydantic", "library_version": "2.9",
                "doc_type": "guide", "source_url": "https://..."}]}
 GET  /health  200, calls no provider
+GET  /corpus  what the index holds, by library; no key, kept for 10 minutes
 GET  /        a page to ask from a browser
 ```
 
