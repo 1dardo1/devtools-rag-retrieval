@@ -262,6 +262,9 @@ async function ask(event) {
     status.className = "status error";
     if (!byId("question").value) byId("question").value = question;
     fit();
+    // The footer has just grown: keep the reason above it.
+    status.style.scrollMarginBottom = document.querySelector("footer").offsetHeight + "px";
+    status.scrollIntoView({ block: "nearest" });
   };
   if (!/^[ -~]*$/.test(key)) {
     keep("");
