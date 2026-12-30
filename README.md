@@ -172,8 +172,8 @@ reviewed as a change to the manifest.
 
 ## Evaluation
 
-`evaluation/questions.json` holds 39 questions the corpus answers and 5 it does
-not. Twelve are harder: basic, in Spanish, misspelt, or needing two pages. **An AI
+`evaluation/questions.json` holds 45 questions the corpus answers and 5 it does
+not. Eighteen are harder: basic, in Spanish, misspelt, or needing two pages. **An AI
 agent checked the expected answers against the documentation. Carlos accepted the
 first 32 on 2026-12-30 without verifying each himself; no person has verified the
 harder ones.**
@@ -194,7 +194,7 @@ run's summary. It needs `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`,
 ### Results
 
 [Run 52774155892](https://github.com/1dardo1/devtools-rag-retrieval/actions/runs/52774155892),
-on 2026-12-30, over 39 indexed pages:
+on 2026-12-30, over 39 indexed pages. Questions 45 to 50 were added after it:
 
 | Measure | Value |
 |---|---|

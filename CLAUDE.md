@@ -178,7 +178,9 @@ container.
   both adapters report it as `AnswerUnavailable` with `ALLOWANCE_SPENT`.
 - **39 pages are indexed** (2026-12-30: 34 by consumer run 52739798897, then the
   five introduction pages), and ingestion recorded the results.
-- **Next:** a proposal for the two misses, 40 (misspelt) and 44 (two pages).
+- **Next:** rewriting the question before searching, for those two misses, approved
+  on 2026-12-30 (`docs/proposals/question-rewriting.md`). Questions 45 to 50 were
+  added for it and have not been asked yet.
 
 - **Sentry and LLM traces are postponed** (ADR 0015).
 - **The corpus loader and the evaluation are built** (ADR 0016).
