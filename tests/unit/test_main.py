@@ -15,6 +15,7 @@ from fastapi import FastAPI
 from rag_retrieval.application.answer_query import AnswerQuery
 from rag_retrieval.infrastructure.cloudflare_embeddings import CloudflareEmbeddings
 from rag_retrieval.infrastructure.ollama_embeddings import OllamaEmbeddings
+from rag_retrieval.infrastructure.question_rewriter import ModelQuestionRewriter
 from rag_retrieval.main import main
 
 _COLLECTION = str(uuid.UUID(int=1))
@@ -144,9 +145,11 @@ def test_the_chosen_provider_embeds_and_has_its_own_index(
 ) -> None:
     built: list[tuple[object, str]] = []
 
-    def answer_query(embeddings: object, store: object, *rest: Any) -> object:
+    def answer_query(
+        embeddings: object, store: object, *rest: Any, **named: Any
+    ) -> object:
         built.append((embeddings, vars(store)["_collection"]))
-        return AnswerQuery(embeddings, store, *rest)  # type: ignore[arg-type]
+        return AnswerQuery(embeddings, store, *rest, **named)  # type: ignore[arg-type]
 
     monkeypatch.setattr("rag_retrieval.main.AnswerQuery", answer_query)
     monkeypatch.setenv("EMBEDDING_PROVIDER", provider)
@@ -158,6 +161,30 @@ def test_the_chosen_provider_embeds_and_has_its_own_index(
     [(embeddings, collection)] = built
     assert type(embeddings) is adapter
     assert collection == f"chunks-{provider}-bge-m3"
+
+
+@pytest.mark.parametrize(("value", "rewrites"), [("true", 1), ("", 0), ("false", 0)])
+def test_only_the_corpus_is_searched_by_rewrites_and_only_if_told(
+    value: str, rewrites: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rewriters: list[object] = []
+
+    def answer_query(
+        embeddings: Any, store: Any, llm: Any, limit: int, rewriter: Any = None
+    ) -> object:
+        rewriters.append(rewriter)
+        return AnswerQuery(embeddings, store, llm, limit, rewriter=rewriter)
+
+    monkeypatch.setattr("rag_retrieval.main.AnswerQuery", answer_query)
+    monkeypatch.setenv("REWRITE_QUESTIONS", value)
+    # With a key, uploads are wired too: a second `AnswerQuery`.
+    monkeypatch.setenv("QUERY_API_KEY", "hunter3")
+
+    assert main([], serve=_Server()) == 0
+
+    assert len(rewriters) == 2
+    used = [r for r in rewriters if r is not None]
+    assert [type(r) for r in used] == [ModelQuestionRewriter] * rewrites
 
 
 def test_run_as_a_module_it_exits_with_the_status(

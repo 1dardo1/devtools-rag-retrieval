@@ -69,6 +69,8 @@ class CloudflareLLM:
         base_url: str = _API_URL,
         timeout: float = _TIMEOUT_SECONDS,
         sleep: Callable[[float], None] = time.sleep,
+        *,
+        retries: bool = True,
     ) -> None:
         """Take the account and its token, which is only ever sent as a header.
 
@@ -90,31 +92,37 @@ class CloudflareLLM:
         }
         self._timeout = timeout
         self._sleep = sleep
+        self._retries = retries
         self._opener = urllib.request.build_opener(_NoRedirects)
 
     def answer(self, question: str, passages: Sequence[RetrievedChunk]) -> str:
         """Answer the question, grounded on the passages.
 
-        A temporary failure is retried once. Raises `AnswerUnavailable`.
+        A temporary failure is retried once, unless `retries` is false. Raises
+        `AnswerUnavailable`.
         """
         return self.complete(chat_messages(question, passages), _ANSWER_TOKENS)
 
     def complete(self, messages: list[dict[str, str]], max_tokens: int) -> str:
         """Return what the model writes after these messages; fails as `answer`.
 
-        Not part of the `LLMClient` port: the evaluation's judge uses it.
+        Not part of the `LLMClient` port: the rewriter and the evaluation's judge
+        use it.
         """
         data = json.dumps(_request_body(messages, max_tokens)).encode()
         try:
-            content = self._post(data)
+            return _read(self._post_twice(data) if self._retries else self._post(data))
+        except _TemporaryError as error:
+            reason = UnavailableReason.TEMPORARILY_UNAVAILABLE
+            raise AnswerUnavailable(reason) from error
+
+    def _post_twice(self, data: bytes) -> bytes:
+        """Make the request, and once more if the failure is temporary."""
+        try:
+            return self._post(data)
         except _TemporaryError:
             self._sleep(_RETRY_DELAY_SECONDS)
-            try:
-                content = self._post(data)
-            except _TemporaryError as error:
-                reason = UnavailableReason.TEMPORARILY_UNAVAILABLE
-                raise AnswerUnavailable(reason) from error
-        return _read(content)
+            return self._post(data)
 
     def _post(self, data: bytes) -> bytes:
         """Make one request."""

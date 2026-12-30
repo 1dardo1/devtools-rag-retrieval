@@ -79,6 +79,7 @@ allowance has not been observed.
 | `EMBEDDING_PROVIDER` | `cloudflare` or `ollama` |
 | `QUERY_API_KEY` | What a question has to send in `X-API-Key`; unset, none |
 | `QUERY_GUEST_KEY` | A second key, limited to 20 questions a day |
+| `REWRITE_QUESTIONS` | `true` to search for the model's rewriting of a question too; off by default |
 | `OLLAMA_URL` | Where Ollama listens; only for `ollama` |
 | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | For the model and the hosted embeddings |
 | `QDRANT_URL`, `QDRANT_API_KEY` | The key only for a cluster |
@@ -180,7 +181,7 @@ harder ones.**
 
 ```
 uv sync --locked --group evaluation
-uv run python evaluation/run.py
+uv run python evaluation/run.py            # --rewrite to rewrite questions first
 ```
 
 It asks each question of the indexed corpus and writes `evaluation-report.md`:

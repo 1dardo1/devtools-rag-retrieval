@@ -97,6 +97,16 @@ class RecordingLLM:
         return "the model's answer"
 
 
+class FixedRewriter:
+    """Returns the same queries whatever it is asked."""
+
+    def __init__(self, *queries: str) -> None:
+        self._queries = queries
+
+    def rewrite(self, question: str) -> Sequence[str]:
+        return self._queries
+
+
 class RecordingReporter:
     """Keeps what was reported: `None` for indexed, else the reason."""
 

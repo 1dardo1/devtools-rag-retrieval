@@ -20,6 +20,9 @@ services:
         sync: false
       - key: EMBEDDING_PROVIDER
         value: cloudflare
+      # Off until the evaluation says it helps (docs/proposals/question-rewriting.md).
+      - key: REWRITE_QUESTIONS
+        value: false
       - key: CLOUDFLARE_ACCOUNT_ID
         sync: false
       - key: CLOUDFLARE_API_TOKEN

@@ -1,4 +1,4 @@
-"""Measure the answers: `python evaluation/run.py [--out report.md]`.
+"""Measure the answers: `python evaluation/run.py [--rewrite] [--out report.md]`.
 
 Every question is asked of the indexed corpus through `AnswerQuery`, not the
 public API. Retrieval is scored by the pages the passages sent to the model came
@@ -14,7 +14,7 @@ import logging
 import os
 import sys
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -29,10 +29,15 @@ from questions import QUESTIONS, Question, hit, load, reciprocal_rank
 from rag_retrieval.application.answer_query import AnswerQuery
 from rag_retrieval.config import CloudflareSettings, QdrantSettings
 from rag_retrieval.domain.errors import AnswerUnavailable, UnavailableReason
+from rag_retrieval.domain.ports import QuestionRewriter
 from rag_retrieval.domain.values import CollectionId, Query
 from rag_retrieval.infrastructure.cloudflare_embeddings import CloudflareEmbeddings
 from rag_retrieval.infrastructure.cloudflare_llm import CloudflareLLM
 from rag_retrieval.infrastructure.qdrant_store import QdrantVectorStore, connect_qdrant
+from rag_retrieval.infrastructure.question_rewriter import (
+    REWRITE_SECONDS,
+    ModelQuestionRewriter,
+)
 from rag_retrieval.observability import collected_fields
 
 # As the query API: how many passages, and which index.
@@ -68,8 +73,25 @@ class Result:
     completion_tokens: int = 0
     faithfulness: float | None = None
     note: str = ""
+    # Why the question was searched for only as it was asked, if it failed.
+    rewrite_failed: str = ""
     # No answer came back, so there is nothing to score.
     failed: bool = False
+
+
+class KeepingRewriter:
+    """A rewriter that keeps what it returned, to show it in the report."""
+
+    def __init__(self, rewriter: QuestionRewriter) -> None:
+        """Take the rewriter that does the work."""
+        self._rewriter = rewriter
+        self.kept: dict[str, Sequence[str]] = {}
+
+    def rewrite(self, question: str) -> Sequence[str]:
+        """Return its queries."""
+        self.kept[question] = ()
+        self.kept[question] = self._rewriter.rewrite(question)
+        return self.kept[question]
 
 
 def evaluate(
@@ -110,16 +132,19 @@ def measure(
     judge: Judge,
     collection: CollectionId,
     out: Path,
+    rewrites: Mapping[str, Sequence[str]] | None = None,
 ) -> int:
     """Evaluate, keeping the report on disk up to date, and return the status."""
 
     def write(results: Sequence[Result]) -> None:
-        out.write_text(render(results, questions, judge), encoding="utf-8")
+        out.write_text(render(results, questions, judge, rewrites), encoding="utf-8")
 
     write([])
     results = evaluate(questions, answer_query, judge, collection, on_result=write)
     write(results)
-    complete = len(results) == len(questions) and not any(r.note for r in results)
+    complete = len(results) == len(questions) and not any(
+        r.note or r.rewrite_failed for r in results
+    )
     return 0 if complete and not nothing_retrieved(results) else 1
 
 
@@ -139,8 +164,9 @@ def _one(
         answer.text,
         tuple(p.metadata.source_url for p in passages),
         clock() - started,
-        int(str(fields.get("prompt_tokens", 0))),
-        int(str(fields.get("completion_tokens", 0))),
+        _tokens(fields, "prompt_tokens"),
+        _tokens(fields, "completion_tokens"),
+        rewrite_failed=str(fields.get("rewrite_failed", "")),
     )
     if not (question.answerable and passages):
         return result
@@ -157,10 +183,18 @@ def _one(
     return replace(result, faithfulness=score)
 
 
+def _tokens(fields: Mapping[str, object], name: str) -> int:
+    """Add what the answer took and what rewriting the question took."""
+    return sum(int(str(fields.get(key, 0))) for key in (name, f"rewrite_{name}"))
+
+
 def render(
-    results: Sequence[Result], questions: Sequence[Question], judge: Judge
+    results: Sequence[Result],
+    questions: Sequence[Question],
+    judge: Judge,
+    rewrites: Mapping[str, Sequence[str]] | None = None,
 ) -> str:
-    """Write the report, in Markdown."""
+    """Write the report, in Markdown. `rewrites` is `None` if there were none."""
     answerable = [r for r in results if r.question.answerable]
     scored = [r for r in answerable if not r.failed]
     ranks = [reciprocal_rank(r.question, r.retrieved) for r in scored]
@@ -200,6 +234,9 @@ def render(
     lines += [
         "| Measure | Value |",
         "| --- | --- |",
+        f"| questions rewritten first | {'no' if rewrites is None else 'yes'} |",
+        "| rewrites that failed, so nothing was added "
+        f"| {sum(bool(r.rewrite_failed) for r in results)} |",
         f"| hit@5 | {found}/{len(ranks)} |",
         *_by_kind(scored),
         "| answerable questions that failed, not scored "
@@ -241,10 +278,10 @@ def render(
     lines += ["", "## Questions without an answer, to mark by hand", ""]
     for result in results:
         if not result.question.answerable:
-            lines += _quoted(result)
+            lines += _quoted(result, rewrites)
     lines += ["## Every other answer", ""]
     for result in answerable:
-        lines += _quoted(result)
+        lines += _quoted(result, rewrites)
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -257,14 +294,16 @@ def _by_kind(scored: Sequence[Result]) -> list[str]:
     return lines
 
 
-def _quoted(result: Result) -> list[str]:
+def _quoted(result: Result, rewrites: Mapping[str, Sequence[str]] | None) -> list[str]:
     """Show one answer as quoted text, so that its Markdown stays inside."""
     text = result.answer or result.note
+    also = (rewrites or {}).get(result.question.question, ())
     return [
         f"### {result.question.id}. {result.question.question}",
         "",
         f"Expected: {' '.join(result.question.expected.split())}",
         "",
+        *[f"> Also searched for: {query}\n" for query in also],
         *[f"> {line}" for line in text.splitlines()],
         "",
     ]
@@ -277,6 +316,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--collection-id", default=os.environ.get("QUERY_COLLECTION_ID", "")
     )
     parser.add_argument("--questions", type=Path, default=QUESTIONS)
+    parser.add_argument(
+        "--rewrite", action="store_true", help="rewrite questions before searching"
+    )
     parser.add_argument("--out", type=Path, default=Path("evaluation-report.md"))
     arguments = parser.parse_args(argv)
     logging.basicConfig(level=logging.WARNING)
@@ -294,14 +336,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         llm = CloudflareLLM(account, token)
         # The judge writes far more than an answer, so it waits longer.
         judge = RagasJudge(CloudflareLLM(account, token, timeout=90).complete)
+        quick = CloudflareLLM(account, token, timeout=REWRITE_SECONDS, retries=False)
     # A settings error's text repeats the values: only say that one is wrong.
     except ValidationError, ValueError:
         sys.stderr.write("a setting is missing or unusable\n")
         return 2
     store = QdrantVectorStore(client, _INDEX)
-    answer_query = AnswerQuery(embeddings, store, llm, _PASSAGES)
+    rewriter = None
+    if arguments.rewrite:
+        rewriter = KeepingRewriter(ModelQuestionRewriter(quick.complete))
+    answer_query = AnswerQuery(embeddings, store, llm, _PASSAGES, rewriter=rewriter)
     questions = load(arguments.questions)
-    status = measure(questions, answer_query, judge, collection, arguments.out)
+    kept = None if rewriter is None else rewriter.kept
+    status = measure(questions, answer_query, judge, collection, arguments.out, kept)
     sys.stdout.write(arguments.out.read_text(encoding="utf-8"))
     return status
 

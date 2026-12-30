@@ -269,3 +269,14 @@ def test_other_messages_can_be_completed_with_a_longer_answer(server: Server) ->
     [request] = server.requests
     assert request.body["messages"] == messages
     assert request.body["max_completion_tokens"] == 2000
+
+
+def test_without_retries_a_temporary_failure_is_asked_once(server: Server) -> None:
+    server.replies = [Reply(status=500), Reply()]
+    llm = CloudflareLLM("account", _TOKEN, server.url, retries=False)
+
+    with pytest.raises(AnswerUnavailable) as caught:
+        llm.complete([{"role": "user", "content": "hi"}], 5)
+
+    assert caught.value.reason is UnavailableReason.TEMPORARILY_UNAVAILABLE
+    assert len(server.requests) == 1

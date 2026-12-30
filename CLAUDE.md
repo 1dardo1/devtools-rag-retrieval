@@ -179,8 +179,9 @@ container.
 - **39 pages are indexed** (2026-12-30: 34 by consumer run 52739798897, then the
   five introduction pages), and ingestion recorded the results.
 - **Next:** rewriting the question before searching, for those two misses, approved
-  on 2026-12-30 (`docs/proposals/question-rewriting.md`). Questions 45 to 50 were
-  added for it and have not been asked yet.
+  on 2026-12-30 (`docs/proposals/question-rewriting.md`), is built and **switched
+  off** (`REWRITE_QUESTIONS`). Run `Evaluate` without it and with it, over the 50
+  questions, and then switch it on or remove it.
 
 - **Sentry and LLM traces are postponed** (ADR 0015).
 - **The corpus loader and the evaluation are built** (ADR 0016).

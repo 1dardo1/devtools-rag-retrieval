@@ -1,9 +1,14 @@
-# Measures the answers over the indexed corpus, by hand. It spends a good part of
-# the day's free Workers AI allowance: run it once a day at most.
+# Measures the answers over the indexed corpus, by hand. A run spends about a
+# quarter of the day's free Workers AI allowance, which the public page shares.
 name: Evaluate
 
 on:
   workflow_dispatch:
+    inputs:
+      rewrite:
+        description: Rewrite each question before searching
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -42,7 +47,11 @@ jobs:
           QDRANT_API_KEY: ${{ secrets.QDRANT_API_KEY }}
           QUERY_COLLECTION_ID: ${{ secrets.QUERY_COLLECTION_ID }}
           RAGAS_DO_NOT_TRACK: "true"
-        run: uv run python evaluation/run.py
+          REWRITE: ${{ inputs.rewrite }}
+        run: |
+          options=()
+          if [ "$REWRITE" = "true" ]; then options+=(--rewrite); fi
+          uv run python evaluation/run.py "${options[@]}"
 
       - name: Show the report
         if: ${{ always() }}

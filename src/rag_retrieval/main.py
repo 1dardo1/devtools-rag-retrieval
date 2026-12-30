@@ -38,6 +38,10 @@ from rag_retrieval.infrastructure.qdrant_store import (
     connect_qdrant,
     index_name,
 )
+from rag_retrieval.infrastructure.question_rewriter import (
+    REWRITE_SECONDS,
+    ModelQuestionRewriter,
+)
 from rag_retrieval.infrastructure.uploaded_file import UploadedFileReader
 from rag_retrieval.observability import configure
 
@@ -104,7 +108,11 @@ def _build() -> FastAPI:
     )
     # One index per embedding provider (ADR 0012).
     store = QdrantVectorStore(client, index_name(query.embedding_provider))
-    answer_query = AnswerQuery(embeddings, store, llm, _PASSAGES)
+    rewriter = None
+    if query.rewrite_questions:
+        quick = CloudflareLLM(account, token, timeout=REWRITE_SECONDS, retries=False)
+        rewriter = ModelQuestionRewriter(quick.complete)
+    answer_query = AnswerQuery(embeddings, store, llm, _PASSAGES, rewriter=rewriter)
     guest_key = query.query_guest_key
     return create_app(
         answer_query,
