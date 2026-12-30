@@ -1,7 +1,7 @@
 # 14. The query endpoint is public, limited, and searches one configured collection
 
 - **Status:** Accepted
-- **Last revised:** 2026-12-29
+- **Last revised:** 2026-12-30
 
 ## Context
 
@@ -40,9 +40,28 @@ on 2026-12-29.
   `source_url` that is not `http` or `https` is left out. A client treats `answer`
   as plain text.
 
+## Correction, 2026-12-30: an access key and a page
+
+The service was deployed, and a page at `/` was wanted to ask it from a browser,
+which makes spending the day's allowance easier. Carlos approved the page **with a
+key**. The title's "public" and the rejection of an API key no longer hold.
+
+- `POST /query` needs `QUERY_API_KEY` in the `X-API-Key` header, compared in
+  constant time, before the limits, so a wrong key spends none of them. Unset,
+  anyone can ask, as before, and the service says so when it starts.
+- `GET /` serves one HTML file from this service: same origin, so still no CORS.
+  It writes the model's text only as text, its content security policy runs only
+  its own script, and it keeps the key in the browser's storage.
+- Rejected: **leaving it open**, one visitor can spend the day; **a site of its
+  own**, needs CORS and a second deployment; **Streamlit or Gradio**, a large
+  dependency and another process for one field.
+- Costs: the demo is closed to whoever has no key; anyone with access to the
+  browser can read the stored key; wrong guesses are not limited.
+
 ## Consequences
 
-**Positive.** Anyone can try the service, it cannot run up a bill on a free plan,
+**Positive.** Anyone with the key can try the service (see the correction), it
+cannot run up a bill on a free plan,
 and the id of the corpus stays private.
 
 **Negative: one abuser can use up everyone's quota**, and the demo then stops

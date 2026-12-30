@@ -173,3 +173,22 @@ def test_run_as_a_module_it_exits_with_the_status(
 
     assert exit_status.value.code == 0
     assert served == ["yes"]
+
+
+@pytest.mark.parametrize(("key", "warned"), [(None, True), ("secret-value", False)])
+def test_it_says_when_anyone_can_ask(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    key: str | None,
+    warned: bool,
+) -> None:
+    if key is None:
+        monkeypatch.delenv("QUERY_API_KEY", raising=False)
+    else:
+        monkeypatch.setenv("QUERY_API_KEY", key)
+
+    main([], serve=_Server())
+
+    said = _said(capsys)
+    assert ("QUERY_API_KEY is not set" in said) is warned
+    assert "secret-value" not in said

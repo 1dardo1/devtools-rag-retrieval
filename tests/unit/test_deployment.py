@@ -10,6 +10,7 @@ from rag_retrieval.config import CloudflareSettings, QdrantSettings, QuerySettin
 _ROOT = Path(__file__).parents[2]
 _SECRETS = {
     "QUERY_COLLECTION_ID",
+    "QUERY_API_KEY",
     "CLOUDFLARE_ACCOUNT_ID",
     "CLOUDFLARE_API_TOKEN",
     "QDRANT_URL",

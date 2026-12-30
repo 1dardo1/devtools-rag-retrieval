@@ -88,6 +88,9 @@ def _build() -> FastAPI:
     else:
         embeddings = OllamaEmbeddings(OllamaSettings().ollama_url)  # type: ignore[call-arg]
     llm = CloudflareLLM(account, token)
+    api_key = query.query_api_key
+    if api_key is None:
+        _log.warning("QUERY_API_KEY is not set: anyone can ask")
     qdrant = QdrantSettings()  # type: ignore[call-arg]
     key = qdrant.qdrant_api_key
     client = connect_qdrant(
@@ -96,7 +99,11 @@ def _build() -> FastAPI:
     # One index per embedding provider (ADR 0012).
     store = QdrantVectorStore(client, index_name(query.embedding_provider))
     answer_query = AnswerQuery(embeddings, store, llm, _PASSAGES)
-    return create_app(answer_query, CollectionId(query.query_collection_id))
+    return create_app(
+        answer_query,
+        CollectionId(query.query_collection_id),
+        api_key=None if api_key is None else api_key.get_secret_value(),
+    )
 
 
 if __name__ == "__main__":

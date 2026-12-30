@@ -159,8 +159,11 @@ container.
   The Ollama embedding adapter is built and has never been run against Ollama.
 - **The query API is built** (`docs/proposals/phase-9-query.md`, ADR 0014):
   `POST /query` and `GET /health` in `api/`, `CloudflareLLM`, and the command
-  `python -m rag_retrieval.main`. **It is not deployed**, and it has not been run
-  against Cloudflare.
+  `python -m rag_retrieval.main`. **It is deployed** at
+  `https://devtools-rag-retrieval.onrender.com` and answered a question there on
+  2026-12-30, on the code before the next point.
+- **An access key and a page** (ADR 0014, corrected 2026-12-30): `QUERY_API_KEY`,
+  and `GET /` to ask from a browser. Without the variable on Render, anyone can ask.
 - **The deployment files are built:** `Dockerfile`, `render.yaml` for the query API
   and `compose.yaml` with the app and Qdrant. CI builds and starts the image and
   the stack with dummy settings. The hand-run smoke check is removed.
@@ -169,8 +172,9 @@ container.
   2026-12-30 (GitHub Actions run 52719611147) confirmed the request and answer of
   both Workers AI models. **A spent allowance (429, code 3036) was not observed**;
   both adapters report it as `AnswerUnavailable` with `ALLOWANCE_SPENT`.
-- **Next:** ingestion's relay and then the consumer, to index the 34 pages (not
-  reported as done); Carlos creates the Render service; the evaluation last.
+- **The 34 pages were indexed on 2026-12-30** (consumer run 52739798897), and
+  ingestion recorded the results.
+- **Next:** Carlos sets `QUERY_API_KEY` on Render; the evaluation.
 
 - **Sentry and LLM traces are postponed** (ADR 0015).
 - **The corpus loader and the evaluation are built** (ADR 0016).
