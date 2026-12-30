@@ -14,6 +14,8 @@ services:
     envVars:
       - key: QUERY_COLLECTION_ID
         sync: false
+      - key: QUERY_API_KEY
+        sync: false
       - key: EMBEDDING_PROVIDER
         value: cloudflare
       - key: CLOUDFLARE_ACCOUNT_ID

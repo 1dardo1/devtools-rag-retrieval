@@ -1,23 +1,27 @@
-"""`POST /query` and `GET /health`. ADR 0014.
+"""`POST /query`, `GET /health` and the page at `/`. ADR 0014.
 
 Endpoints are declared `def` (ADR 0003). The log line of a question never holds
 the question, the answer or the text of an error.
 """
 
 import logging
+import secrets
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 from http import HTTPStatus
+from typing import Annotated
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Security
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.security import APIKeyHeader
 from starlette.exceptions import HTTPException
 
 from rag_retrieval.api.body_limit import BodyLimit
 from rag_retrieval.api.limits import Limits, Refusal, seconds_to_midnight
+from rag_retrieval.api.page import PAGE, PAGE_HEADERS
 from rag_retrieval.api.schemas import QueryRequest, QueryResponse, to_response
 from rag_retrieval.application.answer_query import AnswerQuery
 from rag_retrieval.domain.errors import AnswerUnavailable, UnavailableReason
@@ -27,6 +31,13 @@ from rag_retrieval.observability import collected_fields
 _log = logging.getLogger("rag_retrieval.api")
 
 _MAX_BODY_BYTES = 4096
+
+_KEY_HEADER = APIKeyHeader(name="X-API-Key", auto_error=False)
+_WRONG_KEY = Refusal(
+    HTTPStatus.UNAUTHORIZED,
+    "invalid_api_key",
+    "Send the access key in the X-API-Key header.",
+)
 
 _REFUSALS = {
     UnavailableReason.ALLOWANCE_SPENT: (
@@ -48,8 +59,13 @@ def create_app(
     answer_query: AnswerQuery,
     collection_id: CollectionId,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
+    *,
+    api_key: str | None = None,
 ) -> FastAPI:
-    """Build the API over a use case and the one collection it is asked about."""
+    """Build the API over a use case and the one collection it is asked about.
+
+    With an `api_key`, a question is accepted only with that key.
+    """
     app = FastAPI(title="devtools-rag retrieval")
     app.add_exception_handler(RequestValidationError, _invalid_request)
     app.add_exception_handler(HTTPException, _http_error)
@@ -60,8 +76,17 @@ def create_app(
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
+    @app.get("/", include_in_schema=False)
+    def page() -> HTMLResponse:
+        return HTMLResponse(PAGE, headers=PAGE_HEADERS)
+
     @app.post("/query", response_model=QueryResponse)
-    def query(body: QueryRequest) -> JSONResponse:
+    def query(
+        body: QueryRequest, key: Annotated[str | None, Security(_KEY_HEADER)] = None
+    ) -> JSONResponse:
+        # Before the limits, so that a wrong key spends none of them.
+        if api_key is not None and not _same(key, api_key):
+            return _refused(_WRONG_KEY)
         refusal = limits.admit()
         if refusal is not None:
             return _refused(refusal)
@@ -105,6 +130,11 @@ def create_app(
         return JSONResponse(content, status_code=status, headers=headers)
 
     return app
+
+
+def _same(sent: str | None, expected: str) -> bool:
+    """Compare in constant time; bytes, because a header may not be ASCII."""
+    return sent is not None and secrets.compare_digest(sent.encode(), expected.encode())
 
 
 def _refused(refusal: Refusal) -> JSONResponse:

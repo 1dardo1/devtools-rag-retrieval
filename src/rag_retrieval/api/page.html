@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Devtools RAG</title>
+<style>
+:root { color-scheme: light dark; --line: #8884; --accent: #2563eb; }
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 46rem; padding: 1.25rem; line-height: 1.55;
+  font-family: system-ui, sans-serif; }
+h1 { font-size: 1.4rem; margin: 0 0 .25rem; }
+p.note { margin: 0 0 1.25rem; opacity: .75; }
+textarea, input, button { font: inherit; border-radius: .5rem; }
+textarea, input { width: 100%; padding: .7rem; border: 1px solid var(--line); }
+textarea { min-height: 6rem; resize: vertical; }
+button { margin-top: .75rem; padding: .65rem 1.4rem; border: 0; cursor: pointer;
+  background: var(--accent); color: #fff; }
+button:disabled { opacity: .5; cursor: progress; }
+button.link { background: none; color: inherit; text-decoration: underline;
+  padding: 0; margin-left: 1rem; }
+#status { min-height: 1.5rem; margin: .75rem 0; }
+#status.error { color: #dc2626; }
+#answer p { white-space: pre-wrap; overflow-wrap: anywhere; }
+#answer pre { padding: .8rem; border: 1px solid var(--line); border-radius: .5rem;
+  overflow-x: auto; }
+#sources { padding-left: 0; list-style: none; overflow-wrap: anywhere; }
+[hidden] { display: none; }
+</style>
+</head>
+<body>
+<h1>Devtools RAG</h1>
+<p class="note">Questions about the FastAPI, Pydantic, uv, Redis and pytest
+documentation that was loaded. Answers can be wrong: check the sources.</p>
+<form id="form">
+  <div id="key-row">
+    <label for="key">Access key</label>
+    <input id="key" type="password" autocomplete="off">
+  </div>
+  <p><label for="question">Question</label>
+  <textarea id="question" maxlength="500" required
+    placeholder="How do I write a field validator in Pydantic?"></textarea></p>
+  <button id="ask" type="submit">Ask</button>
+  <button id="forget" class="link" type="button" hidden>Change the access key</button>
+</form>
+<div id="status" role="status" aria-live="polite"></div>
+<div id="answer"></div>
+<h2 id="sources-title" hidden>Sources</h2>
+<ul id="sources"></ul>
+<script>
+"use strict";
+const byId = (id) => document.getElementById(id);
+const stored = "rag-access-key";
+
+function showKey(known) {
+  byId("key-row").hidden = known;
+  byId("forget").hidden = !known;
+}
+
+function read() {
+  try { return localStorage.getItem(stored) || ""; } catch { return ""; }
+}
+
+function keep(key) {
+  try {
+    if (key) localStorage.setItem(stored, key);
+    else localStorage.removeItem(stored);
+  } catch { /* Private browsing: the field keeps it until the page closes. */ }
+}
+
+function say(text, failed) {
+  byId("status").textContent = text;
+  byId("status").className = failed ? "error" : "";
+}
+
+function element(tag, text) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  return node;
+}
+
+// What the model wrote is only ever put in the page as text.
+function showAnswer(text) {
+  text.split("```").forEach((part, index) => {
+    const code = index % 2 === 1;
+    const body = code ? part.replace(/^[\w+-]*\n/, "") : part.trim();
+    if (body) byId("answer").append(element(code ? "pre" : "p", body));
+  });
+}
+
+function showSources(sources) {
+  const pages = new Map();
+  for (const source of sources) {
+    const name = [source.source_library, source.library_version]
+      .filter(Boolean).join(" ");
+    const page = source.source_url || name;
+    if (!pages.has(page)) pages.set(page, { name, url: source.source_url, at: [] });
+    pages.get(page).at.push("[" + source.number + "]");
+  }
+  for (const { name, url, at } of pages.values()) {
+    const item = element("li", at.join(" ") + " " + name + " ");
+    if (url && /^https?:\/\//i.test(url)) {
+      const link = element("a", url);
+      link.href = url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      item.append(link);
+    }
+    byId("sources").append(item);
+  }
+  byId("sources-title").hidden = pages.size === 0;
+}
+
+async function ask(event) {
+  event.preventDefault();
+  const question = byId("question").value.trim();
+  if (!question) return;
+  const key = byId("key").value.trim() || read();
+  byId("answer").replaceChildren();
+  byId("sources").replaceChildren();
+  byId("sources-title").hidden = true;
+  byId("ask").disabled = true;
+  say("Thinking…");
+  const slow = setTimeout(
+    () => say("Still working. A sleeping service takes about a minute to wake up."),
+    8000,
+  );
+  try {
+    const headers = { "Content-Type": "application/json" };
+    if (key) headers["X-API-Key"] = key;
+    const response = await fetch("/query", {
+      method: "POST", headers, body: JSON.stringify({ question }),
+    });
+    const body = await response.json().catch(() => ({}));
+    if (response.status === 401) {
+      keep("");
+      byId("key").value = "";
+      showKey(false);
+      say(key ? "That access key is not right." : "Enter the access key.", true);
+    } else if (!response.ok) {
+      say(body.detail || "The service could not answer. Try again later.", true);
+    } else {
+      if (key) {
+        keep(key);
+        byId("key").value = key;
+        showKey(true);
+      }
+      say("");
+      showAnswer(body.answer);
+      showSources(body.sources);
+    }
+  } catch {
+    say("The service could not be reached. Try again.", true);
+  } finally {
+    clearTimeout(slow);
+    byId("ask").disabled = false;
+  }
+}
+
+byId("form").addEventListener("submit", ask);
+byId("forget").addEventListener("click", () => {
+  keep("");
+  byId("key").value = "";
+  showKey(false);
+});
+showKey(Boolean(read()));
+</script>
+</body>
+</html>

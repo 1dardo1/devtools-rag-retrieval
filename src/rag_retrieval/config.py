@@ -3,7 +3,7 @@
 from typing import Literal
 from uuid import UUID
 
-from pydantic import SecretStr
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -41,7 +41,22 @@ class CloudflareSettings(_FromEnvironment):
 
 
 class QuerySettings(_FromEnvironment):
-    """`QUERY_COLLECTION_ID` and `EMBEDDING_PROVIDER`. ADRs 0007 and 0014."""
+    """`QUERY_COLLECTION_ID`, `EMBEDDING_PROVIDER` and `QUERY_API_KEY`.
+
+    ADRs 0007 and 0014. Without a key anyone can ask.
+    """
 
     query_collection_id: UUID
     embedding_provider: Literal["cloudflare", "ollama"]
+    query_api_key: SecretStr | None = None
+
+    @field_validator("query_api_key")
+    @classmethod
+    def _usable_in_a_header(cls, key: SecretStr | None) -> SecretStr | None:
+        value = "" if key is None else key.get_secret_value().strip()
+        if not value:
+            return None
+        if not (value.isascii() and value.isprintable()):
+            message = "must be printable ASCII"
+            raise ValueError(message)
+        return SecretStr(value)

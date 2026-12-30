@@ -3,7 +3,7 @@ Retrieval and answering service for a RAG system over developer documentation. I
 
 **Status:** Phase 9 has started. The indexing adapters, the consumer's command
 and the query API exist. A workflow runs the consumer, and the API is described
-for Render; **nothing has been deployed from here.** The
+for Render at `https://devtools-rag-retrieval.onrender.com`. The
 ingestion service and the event contract live in `devtools-rag-ingestion` and
 `devtools-rag-contracts`.
 
@@ -15,12 +15,18 @@ POST /query   {"question": "How do I write a field validator?"}
                "source_library": "pydantic", "library_version": "2.9",
                "doc_type": "guide", "source_url": "https://..."}]}
 GET  /health  200, calls no provider
+GET  /        a page to ask from a browser
 ```
+
+With `QUERY_API_KEY` set, `POST /query` needs it in the `X-API-Key` header, and
+the page asks for it once and keeps it in the browser. Unset, anyone can ask.
+Use a long random value: nothing limits wrong guesses.
 
 `answer` is plain text. An error is `{"code": "...", "detail": "..."}`:
 
 | Status | Code | Meaning |
 |---|---|---|
+| 401 | `invalid_api_key` | No access key, or not the right one |
 | 408 | `request_timeout` | The body did not arrive within 10 seconds |
 | 413 | `request_too_large` | The body is over 4 KB |
 | 422 | `invalid_request` | Not a question of 1 to 500 characters |
@@ -41,13 +47,14 @@ the same account (`EMBEDDING_PROVIDER=cloudflare`) or, for development, from an
 Ollama with the `bge-m3` model (`ollama`). Each has its own index.
 
 One real call on 2026-12-30 confirmed the request and answer of both Cloudflare
-models. **The service itself has not been run against Cloudflare**, and the
-refusal of a spent allowance has not been observed.
+models. The deployed service answered a question on 2026-12-30. The refusal of a spent
+allowance has not been observed.
 
 | Variable | What it is |
 |---|---|
 | `QUERY_COLLECTION_ID` | The one collection questions are asked of |
 | `EMBEDDING_PROVIDER` | `cloudflare` or `ollama` |
+| `QUERY_API_KEY` | What a question has to send in `X-API-Key`; unset, none |
 | `OLLAMA_URL` | Where Ollama listens; only for `ollama` |
 | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | For the model and the hosted embeddings |
 | `QDRANT_URL`, `QDRANT_API_KEY` | The key only for a cluster |
