@@ -164,6 +164,8 @@ container.
   2026-12-30, on the code before the next point.
 - **An access key and a page** (ADR 0014, corrected 2026-12-30): `QUERY_API_KEY`,
   and `GET /` to ask from a browser. Without the variable on Render, anyone can ask.
+  `QUERY_GUEST_KEY` is for a link given to recruiters (`/#key=...`), with 20
+  questions a day of its own.
 - **The deployment files are built:** `Dockerfile`, `render.yaml` for the query API
   and `compose.yaml` with the app and Qdrant. CI builds and starts the image and
   the stack with dummy settings. The hand-run smoke check is removed.
@@ -174,7 +176,8 @@ container.
   both adapters report it as `AnswerUnavailable` with `ALLOWANCE_SPENT`.
 - **The 34 pages were indexed on 2026-12-30** (consumer run 52739798897), and
   ingestion recorded the results.
-- **Next:** Carlos sets `QUERY_API_KEY` on Render; the evaluation.
+- **Next:** Carlos sets `QUERY_GUEST_KEY` on Render; introduction pages in the
+  corpus (proposed, not approved); the evaluation.
 
 - **Sentry and LLM traces are postponed** (ADR 0015).
 - **The corpus loader and the evaluation are built** (ADR 0016).

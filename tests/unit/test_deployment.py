@@ -11,6 +11,7 @@ _ROOT = Path(__file__).parents[2]
 _SECRETS = {
     "QUERY_COLLECTION_ID",
     "QUERY_API_KEY",
+    "QUERY_GUEST_KEY",
     "CLOUDFLARE_ACCOUNT_ID",
     "CLOUDFLARE_API_TOKEN",
     "QDRANT_URL",

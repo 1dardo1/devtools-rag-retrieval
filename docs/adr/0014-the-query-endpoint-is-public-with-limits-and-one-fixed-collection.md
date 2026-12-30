@@ -59,6 +59,18 @@ key**. The title's "public" and the rejection of an API key no longer hold.
 - Costs: the demo is closed to whoever has no key; anyone with access to the
   browser can read the stored key; wrong guesses are not limited.
 
+## Addition, 2026-12-30: a guest key
+
+Carlos approved a link that lets a recruiter try the service. `QUERY_GUEST_KEY`
+is a second key, refused unless a different `QUERY_API_KEY` is set. All guests
+together have 20 accepted questions a day (UTC), counted within the 100 and the
+5 a minute. The link carries the key in its fragment (`/#key=...`), which is not
+sent to the server; the page keeps it and takes it out of the address bar.
+Rejected: **accounts**, which nobody makes to try a demo; **no key**, which
+cannot be revoked without closing the owner out too. Costs: whoever sees the
+link can use it, guests can spend the minute's five, and the twenty are counted
+in memory, so a restart starts them again.
+
 ## Consequences
 
 **Positive.** Anyone with the key can try the service (see the correction), it

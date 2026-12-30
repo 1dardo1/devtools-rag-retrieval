@@ -99,10 +99,12 @@ def _build() -> FastAPI:
     # One index per embedding provider (ADR 0012).
     store = QdrantVectorStore(client, index_name(query.embedding_provider))
     answer_query = AnswerQuery(embeddings, store, llm, _PASSAGES)
+    guest_key = query.query_guest_key
     return create_app(
         answer_query,
         CollectionId(query.query_collection_id),
         api_key=None if api_key is None else api_key.get_secret_value(),
+        guest_key=None if guest_key is None else guest_key.get_secret_value(),
     )
 
 
