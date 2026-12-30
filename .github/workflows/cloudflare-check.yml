@@ -1,0 +1,84 @@
+# A temporary, hand-run check of the two Workers AI calls, whose request and answer
+# formats the adapters assume. Remove it once they are confirmed. It never prints
+# the token.
+name: Cloudflare check
+
+on:
+  workflow_dispatch:
+    inputs:
+      account_id:
+        description: Cloudflare Account ID (not a secret)
+        required: true
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Call Workers AI
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT_ID: ${{ inputs.account_id }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, sys, urllib.error, urllib.request
+
+          token = os.environ.get("CLOUDFLARE_API_TOKEN", "")
+          account = os.environ["ACCOUNT_ID"].strip()
+          if not re.fullmatch(r"[0-9a-f]{32}", account):
+              sys.exit("The Account ID must be 32 hexadecimal characters.")
+          if not token:
+              sys.exit("The secret CLOUDFLARE_API_TOKEN is empty or missing.")
+          if not re.fullmatch(r"[A-Za-z0-9_-]+", token):
+              sys.exit("The secret holds spaces, line breaks or other characters a token never has.")
+          base = f"https://api.cloudflare.com/client/v4/accounts/{account}/ai"
+
+          def call(path, body):
+              request = urllib.request.Request(
+                  f"{base}{path}",
+                  data=json.dumps(body).encode(),
+                  headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+              )
+              try:
+                  with urllib.request.urlopen(request, timeout=90) as response:
+                      return response.status, json.load(response)
+              except urllib.error.HTTPError as error:
+                  return error.code, json.loads(error.read() or b"{}")
+
+          status, answer = call(
+              "/run/@cf/baai/bge-m3",
+              {"text": ["hello", "model_validate"], "truncate_inputs": True},
+          )
+          result = answer.get("result") or {}
+          data = result.get("data") or []
+          print("embeddings", status, "keys", sorted(answer), "errors", answer.get("errors"))
+          print("result keys", sorted(result), "vectors", len(data), "size", len(data[0]) if data else 0)
+          print("other fields", {k: v for k, v in result.items() if k != "data"})
+          embeddings_ok = status == 200
+
+          status, answer = call(
+              "/v1/chat/completions",
+              {
+                  "model": "@cf/google/gemma-4-26b-a4b-it",
+                  "messages": [
+                      {"role": "system", "content": "Answer in one sentence."},
+                      {"role": "user", "content": "What is Redis?"},
+                  ],
+                  "chat_template_kwargs": {"enable_thinking": False},
+                  "max_completion_tokens": 800,
+                  "temperature": 0.2,
+                  "stream": False,
+              },
+          )
+          print("llm", status, json.dumps(answer)[:2000])
+          llm_ok = status == 200
+
+          status, answer = call(
+              "/v1/chat/completions",
+              {"model": "@cf/none/none", "messages": [{"role": "user", "content": "x"}]},
+          )
+          print("unknown model", status, json.dumps(answer)[:600])
+          sys.exit(0 if embeddings_ok and llm_ok else 1)
+          PY
