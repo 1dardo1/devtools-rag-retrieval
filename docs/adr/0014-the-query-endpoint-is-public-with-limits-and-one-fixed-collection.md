@@ -68,7 +68,8 @@ together have 20 accepted questions a day (UTC), counted within the 100 and the
 sent to the server; the page keeps it and takes it out of the address bar.
 Rejected: **accounts**, which nobody makes to try a demo; **no key**, which
 cannot be revoked without closing the owner out too. Costs: whoever sees the
-link can use it, and guests can spend the minute's five.
+link can use it, guests can spend the minute's five, and the twenty are counted
+in memory, so a restart starts them again.
 
 ## Consequences
 

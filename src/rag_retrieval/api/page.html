@@ -304,8 +304,14 @@ async function ask(event) {
     if (response.status === 401) {
       keep("");
       byId("key").value = "";
-      showKey(false);
-      fail(key ? "That access key is not right." : "Enter the access key.");
+      if (invited && key !== invited) {
+        byId("key").value = invited;
+        showKey(true);
+        fail("The stored key was refused. Ask again to use the one in your link.");
+      } else {
+        showKey(false);
+        fail(key ? "That access key is not right." : "Enter the access key.");
+      }
     } else if (!response.ok) {
       fail(body.detail || "The service could not answer. Try again later.");
     } else {
@@ -352,14 +358,21 @@ for (const example of document.querySelectorAll(".example")) {
   });
 }
 // A guest's link carries the key after `#`, which the browser never sends to the
-// server. It is kept and taken out of the address bar.
-const invited = new URLSearchParams(location.hash.slice(1)).get("key");
-if (invited) {
-  if (/^[ -~]+$/.test(invited)) keep(invited);
-  byId("key").value = invited;
+// server. It is taken out of the address bar, and never replaces a key this
+// browser already has: it is only tried if that one is refused.
+let invited = "";
+
+function takeInvite() {
+  if (!location.hash.startsWith("#key=")) return;
+  invited = location.hash.slice("#key=".length);
   history.replaceState(null, "", location.pathname);
+  if (!read()) byId("key").value = invited;
+  showKey(Boolean(read() || invited));
 }
-showKey(Boolean(read() || invited));
+
+addEventListener("hashchange", takeInvite);
+showKey(Boolean(read()));
+takeInvite();
 </script>
 </body>
 </html>

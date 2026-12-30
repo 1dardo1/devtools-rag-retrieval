@@ -23,8 +23,9 @@ the page asks for it once and keeps it in the browser. Unset, anyone can ask.
 Use a long random value: nothing limits wrong guesses.
 
 `QUERY_GUEST_KEY`, a second value, is for people you give a link to:
-`https://<service>/#key=<guest key>`. All guests share 20 questions a day.
-Change it to cut the old link off.
+`https://<service>/#key=<guest key>`. All guests share 20 questions a day,
+counted in memory, so a restart starts the count again. Change the key to cut
+the old link off. Use letters and numbers only in it: it travels in an address.
 
 `answer` is plain text. An error is `{"code": "...", "detail": "..."}`:
 
