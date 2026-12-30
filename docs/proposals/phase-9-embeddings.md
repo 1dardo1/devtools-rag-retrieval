@@ -97,7 +97,10 @@ never logged) and `OLLAMA_URL`, through `pydantic-settings` (already approved).
 - Estimate, not measured: at about 400 tokens a chunk, some 20,000 chunks a day if
   nothing else is asked.
 
-**Unverified, to check with one real call before writing the adapter:**
+**Confirmed on 2026-12-30 by one real call** (GitHub Actions run 52719611147): the
+first two points below; ADR 0007 has the shapes. The rest is still unverified.
+
+**Unverified when this was written:**
 
 - The request shape. The model page's examples and batch schema send
   `{"text": [...]}`; its synchronous schema lists only `query` and `contexts`.

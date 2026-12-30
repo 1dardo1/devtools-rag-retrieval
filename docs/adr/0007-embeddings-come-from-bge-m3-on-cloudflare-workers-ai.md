@@ -1,7 +1,7 @@
 # 7. Embeddings come from bge-m3 on Cloudflare Workers AI
 
 - **Status:** Accepted
-- **Last revised:** 2026-12-29
+- **Last revised:** 2026-12-30
 
 ## Context
 
@@ -70,11 +70,16 @@ only the log says so.
 **Negative: changing provider means indexing again**, and Ollama is installed and
 started by hand.
 
+**Verified by one real call** (GitHub Actions run 52719611147, 2026-12-30):
+`POST /run/@cf/baai/bge-m3` with `{"text": [...], "truncate_inputs": true}`
+answers `200` with one vector of 1,024 numbers per text in `result.data`, with
+`cls` pooling and `success: true`.
+
 **Unverified:**
 
-- Cloudflare's request and response shapes. The model page's examples send
-  `{"text": [...]}`, which its synchronous schema does not list, and no schema
-  shows the synchronous response. No real call has been made.
+- A batch of 32 texts: the call sent two.
+- The refusal of a spent allowance (`429`, code 3036, from Cloudflare's errors
+  page). The adapter does not retry it.
 - That `truncate_inputs` and Ollama's `truncate` shorten a long text as read.
 - That the two runtimes give the same vectors.
 - Retrieval quality on this corpus and in Spanish is unmeasured.

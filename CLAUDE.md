@@ -154,13 +154,14 @@ CI's one job, `Lint, types, tests`, is green on `main`.
   The Ollama embedding adapter is built and has never been run against Ollama.
 - **The query API is built** (`docs/proposals/phase-9-query.md`, ADR 0014):
   `POST /query` and `GET /health` in `api/`, `CloudflareLLM`, and the command
-  `python -m rag_retrieval.main`. **It is not deployed, and no call to Cloudflare
-  has been made**, so `infrastructure/cloudflare_llm.py` rests on assumptions. It
-  runs only with `EMBEDDING_PROVIDER=ollama`: `cloudflare` exits 2.
-- **Next:** the Cloudflare embedding adapter, which waits for one real call that
-  confirms its request and answer, then wiring it into both commands. It should
-  report a spent allowance (code 3036) as `AnswerUnavailable` with
-  `ALLOWANCE_SPENT`.
+  `python -m rag_retrieval.main`. **It is not deployed**, and it has not been run
+  against Cloudflare.
+- **The Cloudflare embedding adapter is built** and wired into the query API
+  (`EMBEDDING_PROVIDER=cloudflare`), not into the consumer. A real call on
+  2026-12-30 (GitHub Actions run 52719611147) confirmed the request and answer of
+  both Workers AI models. **A spent allowance (429, code 3036) was not observed**;
+  both adapters report it as `AnswerUnavailable` with `ALLOWANCE_SPENT`.
+- **Next:** wiring the consumer command (see the decisions above).
 
 **Keep this section current.** It is the first thing a new session reads, and a
 stale one sends the work in the wrong direction.

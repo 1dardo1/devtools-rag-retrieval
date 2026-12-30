@@ -42,17 +42,22 @@ class _TemporaryError(Exception):
     """A failure worth another attempt."""
 
 
+class _AllowanceSpentError(EmbeddingError):
+    """The provider's allowance is spent: another attempt would be refused too."""
+
+
 class _QuestionNotEmbeddedError(EmbeddingError, AnswerUnavailable):
     """An `EmbeddingError` a person is waiting on, so it also says why."""
 
     def __init__(self, error: EmbeddingError) -> None:
         """Keep the message, and call a failure that was retried temporary."""
-        AnswerUnavailable.__init__(
-            self,
-            UnavailableReason.TEMPORARILY_UNAVAILABLE
-            if isinstance(error.__cause__, _TemporaryError)
-            else UnavailableReason.PROVIDER_ERROR,
-        )
+        if isinstance(error, _AllowanceSpentError):
+            reason = UnavailableReason.ALLOWANCE_SPENT
+        elif isinstance(error.__cause__, _TemporaryError):
+            reason = UnavailableReason.TEMPORARILY_UNAVAILABLE
+        else:
+            reason = UnavailableReason.PROVIDER_ERROR
+        AnswerUnavailable.__init__(self, reason)
         self.args = error.args
 
 
@@ -133,6 +138,13 @@ class HttpEmbeddings(ABC):
     def _vectors(self, answer: dict[str, object]) -> object:
         """Return what the answer holds where the vectors should be."""
 
+    def _is_allowance_spent(
+        self,
+        refusal: urllib.error.HTTPError,  # noqa: ARG002  # for a subclass
+    ) -> bool:
+        """Say whether this refusal means no more today. Only a hosted one can."""
+        return False
+
     def _embed(
         self, texts: list[str], delays: Sequence[float], timeout: float
     ) -> list[Embedding]:
@@ -154,22 +166,30 @@ class HttpEmbeddings(ABC):
             self._url, data=data, headers=self._headers, method="POST"
         )
         try:
-            with self._opener.open(request, timeout=timeout) as response:
-                content: bytes = response.read()
-        except urllib.error.HTTPError as error:
-            error.close()
-            if (
-                error.code == HTTPStatus.TOO_MANY_REQUESTS
-                or error.code >= HTTPStatus.INTERNAL_SERVER_ERROR
-            ):
-                raise _TemporaryError from error
-            # Not the body: it may repeat what was sent.
-            msg = f"the embedding provider answered {error.code}"
-            raise EmbeddingError(msg) from error
+            try:
+                with self._opener.open(request, timeout=timeout) as response:
+                    content: bytes = response.read()
+            except urllib.error.HTTPError as error:
+                with error:
+                    raise self._failure(error) from error
         # No connection, a timeout, or a body cut short.
         except (OSError, HTTPException) as error:
             raise _TemporaryError from error
         return content
+
+    def _failure(self, error: urllib.error.HTTPError) -> Exception:
+        """Turn an error status into what `_embed` does about it."""
+        if self._is_allowance_spent(error):
+            msg = "the embedding provider's allowance is spent"
+            return _AllowanceSpentError(msg)
+        if (
+            error.code == HTTPStatus.TOO_MANY_REQUESTS
+            or error.code >= HTTPStatus.INTERNAL_SERVER_ERROR
+        ):
+            return _TemporaryError()
+        # Not the body: it may repeat what was sent.
+        msg = f"the embedding provider answered {error.code}"
+        return EmbeddingError(msg)
 
     def _read(self, content: bytes, expected: int) -> list[Embedding]:
         """Check there is one vector of `DIMENSIONS` numbers per text."""

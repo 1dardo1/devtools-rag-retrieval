@@ -35,16 +35,20 @@ are for the whole service and held in memory (ADR 0014).
 
 ### Running it
 
-It needs a Qdrant and an Ollama with the `bge-m3` model, and a Cloudflare account
-for the answers. **No call to Cloudflare has been made yet**, and the hosted
-embeddings are not built, so only `EMBEDDING_PROVIDER=ollama` works.
+It needs a Qdrant and a Cloudflare account for the answers. Embeddings come from
+the same account (`EMBEDDING_PROVIDER=cloudflare`) or, for development, from an
+Ollama with the `bge-m3` model (`ollama`). Each has its own index.
+
+One real call on 2026-12-30 confirmed the request and answer of both Cloudflare
+models. **The service itself has not been run against Cloudflare**, and the
+refusal of a spent allowance has not been observed.
 
 | Variable | What it is |
 |---|---|
 | `QUERY_COLLECTION_ID` | The one collection questions are asked of |
-| `EMBEDDING_PROVIDER` | `ollama` |
-| `OLLAMA_URL` | Where Ollama listens |
-| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | For the model |
+| `EMBEDDING_PROVIDER` | `cloudflare` or `ollama` |
+| `OLLAMA_URL` | Where Ollama listens; only for `ollama` |
+| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | For the model and the hosted embeddings |
 | `QDRANT_URL`, `QDRANT_API_KEY` | The key only for a cluster |
 
 ```

@@ -170,7 +170,12 @@ change.
 - Groq free, `gpt-oss-120b`: 10 requests a minute, 100 a day, 8,000 tokens a
   minute, 200,000 a day.
 
-**Unverified, to check with one real call before writing the adapter:**
+**Confirmed on 2026-12-30 by one real call** (GitHub Actions run 52719611147): the
+first three points below, the error body from an unknown model (`400`, the code in
+`errors[].code`); ADR 0006 has the shapes. A spent allowance was not observed, and
+the rest is still unverified.
+
+**Unverified when this was written:**
 
 - That this model answers on a free account.
 - The exact request and response on the `/ai/v1/chat/completions` route, and that
@@ -183,7 +188,7 @@ change.
 
 ## Depends on
 
-The Cloudflare embeddings adapter (held until a real call with the token), a
+The Cloudflare embeddings adapter, a
 Qdrant Cloud cluster with an indexed corpus, and the token. The code and its tests
 can be written without them; a real answer cannot. The endpoint is not made public
 before decision 7 is built.
