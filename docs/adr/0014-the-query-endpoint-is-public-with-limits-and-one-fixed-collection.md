@@ -50,7 +50,8 @@ key**. The title's "public" and the rejection of an API key no longer hold.
   constant time, before the limits, so a wrong key spends none of them. Unset,
   anyone can ask, as before, and the service says so when it starts.
 - `GET /` serves one HTML file from this service: same origin, so still no CORS.
-  It writes the model's text only as text, its content security policy runs only
+  It writes the model's text only as text (headings, lists, bold and code become
+  elements, never links), lists the cited sources first, its content security policy runs only
   its own script, and it keeps the key in the browser's storage.
 - Rejected: **leaving it open**, one visitor can spend the day; **a site of its
   own**, needs CORS and a second deployment; **Streamlit or Gradio**, a large
