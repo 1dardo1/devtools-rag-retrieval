@@ -1,4 +1,4 @@
-"""`POST /query`, `GET /health` and the page at `/`. ADR 0014.
+"""`POST /query`, `GET /corpus`, `GET /health` and the page at `/`. ADR 0014.
 
 Endpoints are declared `def` (ADR 0003). The log line of a question never holds
 the question, the answer or the text of an error.

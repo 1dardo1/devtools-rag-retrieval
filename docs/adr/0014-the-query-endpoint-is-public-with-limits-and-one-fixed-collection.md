@@ -75,7 +75,7 @@ in memory, so a restart starts them again.
 
 `GET /corpus`, without a key, gives each library's version, pages, passages and
 types of page, and the page shows it. It is read from the index and kept for ten
-minutes, a failure for thirty seconds. Rejected: **the list in
+minutes, a failure for thirty seconds; nothing else limits it. Rejected: **the list in
 `tools/corpus.json`**, which says what should be loaded, not what is. Cost: every
 passage's metadata is read each time, which is fine for hundreds, not for millions.
 

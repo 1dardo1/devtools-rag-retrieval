@@ -1,11 +1,13 @@
 """`GET /corpus`: what questions can be about. It needs no key. ADR 0014.
 
 The answer is kept for a while, so that however often it is asked for, the vector
-store is read a few times an hour. A failure is kept too, for less.
+store is read a few times an hour. A failure is kept too, for less. One request
+reads at a time, and the others do not wait for it: they get what was kept before.
 """
 
+import logging
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import datetime, timedelta
 from http import HTTPStatus
 
@@ -13,9 +15,10 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from rag_retrieval.application.describe_corpus import DescribeCorpus
-from rag_retrieval.domain.errors import AnswerUnavailable
+from rag_retrieval.application.describe_corpus import DescribeCorpus, LibrarySummary
 from rag_retrieval.domain.values import CollectionId
+
+_log = logging.getLogger("rag_retrieval.api")
 
 _KEPT_FOR = timedelta(minutes=10)
 _FAILURE_KEPT_FOR = timedelta(seconds=30)
@@ -53,18 +56,19 @@ def corpus_router(
 ) -> APIRouter:
     """Build the route over the use case."""
     router = APIRouter()
-    lock = threading.Lock()
-    kept: tuple[datetime, CorpusResponse | None] | None = None
+    reading = threading.Lock()
+    until: datetime | None = None
+    content: CorpusResponse | None = None
 
     @router.get("/corpus", response_model=CorpusResponse)
     def corpus() -> CorpusResponse | JSONResponse:
-        nonlocal kept
-        with lock:
-            if kept is None or now() >= kept[0]:
+        nonlocal until, content
+        if (until is None or now() >= until) and reading.acquire(blocking=False):
+            try:
                 content = _read(describe, collection_id)
-                duration = _FAILURE_KEPT_FOR if content is None else _KEPT_FOR
-                kept = (now() + duration, content)
-            content = kept[1]
+                until = now() + (_FAILURE_KEPT_FOR if content is None else _KEPT_FOR)
+            finally:
+                reading.release()
         if content is None:
             return JSONResponse(
                 {
@@ -82,9 +86,13 @@ def _read(
     describe: DescribeCorpus, collection_id: CollectionId
 ) -> CorpusResponse | None:
     try:
-        summaries = describe.execute(collection_id)
-    except AnswerUnavailable:
+        return _to_response(describe.execute(collection_id))
+    except Exception as error:  # the page works without it
+        _log.warning("corpus not read", extra={"error": type(error).__name__})
         return None
+
+
+def _to_response(summaries: Sequence[LibrarySummary]) -> CorpusResponse:
     return CorpusResponse(
         documents=sum(summary.documents for summary in summaries),
         passages=sum(summary.passages for summary in summaries),

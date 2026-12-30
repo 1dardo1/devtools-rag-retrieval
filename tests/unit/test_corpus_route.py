@@ -1,9 +1,10 @@
 """`GET /corpus`, with the store in memory. ADR 0014."""
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from fakes import InMemoryVectorStore, LengthEmbeddings, RecordingLLM
 from fastapi.testclient import TestClient
 
@@ -25,12 +26,14 @@ _COLLECTION = CollectionId(uuid.UUID(int=1))
 class _Corpus:
     def __init__(self) -> None:
         self.reads = 0
-        self.away = False
+        self.failure: Exception | None = None
+        self.during: Callable[[], object] = lambda: None
 
     def documents(self, collection_id: CollectionId) -> Sequence[IndexedDocument]:
         self.reads += 1
-        if self.away:
-            raise AnswerUnavailable(UnavailableReason.TEMPORARILY_UNAVAILABLE)
+        self.during()
+        if self.failure:
+            raise self.failure
         metadata = DocumentMetadata("uv", "explanation", "0.14.0")
         document_id = DocumentId(uuid.UUID(int=2))
         content_hash = ContentHash("0" * 64)
@@ -84,15 +87,37 @@ def test_the_store_is_read_once_in_ten_minutes() -> None:
     assert service.corpus.reads == 2
 
 
-def test_a_failure_is_told_and_tried_again_after_half_a_minute() -> None:
+_AWAY = AnswerUnavailable(UnavailableReason.TEMPORARILY_UNAVAILABLE)
+
+
+@pytest.mark.parametrize("failure", [_AWAY, KeyError("chunk_count")])
+def test_a_failure_is_told_and_tried_again_after_half_a_minute(
+    failure: Exception,
+) -> None:
     service = _Service()
-    service.corpus.away = True
+    service.corpus.failure = failure
     for _ in range(2):
         response = service.client.get("/corpus")
         assert response.status_code == 503
         assert response.json()["code"] == "temporarily_unavailable"
     assert service.corpus.reads == 1
 
-    service.corpus.away = False
+    service.corpus.failure = None
     service.now += timedelta(seconds=30)
     assert service.client.get("/corpus").status_code == 200
+
+
+def test_nobody_waits_for_a_read_in_progress() -> None:
+    service = _Service()
+    meanwhile: list[int] = []
+    service.corpus.during = lambda: meanwhile.append(
+        service.client.get("/corpus").status_code
+    )
+
+    assert service.client.get("/corpus").status_code == 200
+    service.now += timedelta(minutes=10)
+    assert service.client.get("/corpus").status_code == 200
+
+    # Nothing to give the first time, then what was kept.
+    assert meanwhile == [503, 200]
+    assert service.corpus.reads == 2

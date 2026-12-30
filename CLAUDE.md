@@ -158,7 +158,7 @@ container.
   tested against a server; the consumer's run above was its first use of a cluster.
   The Ollama embedding adapter is built and has never been run against Ollama.
 - **The query API is built** (`docs/proposals/phase-9-query.md`, ADR 0014):
-  `POST /query` and `GET /health` in `api/`, `CloudflareLLM`, and the command
+  `POST /query`, `GET /corpus` (what the index holds) and `GET /health` in `api/`, `CloudflareLLM`, and the command
   `python -m rag_retrieval.main`. **It is deployed** at
   `https://devtools-rag-retrieval.onrender.com` and answered a question there on
   2026-12-30, on the code before the next point.

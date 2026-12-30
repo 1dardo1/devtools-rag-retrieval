@@ -2,6 +2,7 @@
 
 import logging
 import re
+from collections import Counter
 from collections.abc import Sequence
 from http import HTTPStatus
 from ipaddress import ip_address
@@ -216,11 +217,13 @@ class QdrantVectorStore:
         return [_hit(point) for point in response.points]
 
     def documents(self, collection_id: CollectionId) -> Sequence[IndexedDocument]:
-        """Read the metadata of every point, and keep one of each document.
+        """Read the metadata of every point, and count each document's.
 
-        Filtering by position would need an index that nothing else uses.
+        The count is of the points held, which a write cut short leaves lower
+        than the number the document has.
         """
         held: dict[str, IndexedDocument] = {}
+        counts: Counter[str] = Counter()
         offset = None
         while True:
             try:
@@ -241,12 +244,14 @@ class QdrantVectorStore:
                 raise AnswerUnavailable(_reason(error)) from error
             for point in points:
                 payload = point.payload or {}
-                held[payload["document_id"]] = IndexedDocument(
-                    DocumentId(UUID(payload["document_id"])),
+                key = payload["document_id"]
+                counts[key] += 1
+                held[key] = IndexedDocument(
+                    DocumentId(UUID(key)),
                     collection_id,
                     ContentHash(payload["content_hash"]),
                     _metadata(payload),
-                    payload["chunk_count"],
+                    counts[key],
                 )
             if offset is None:
                 return list(held.values())

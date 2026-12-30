@@ -61,7 +61,10 @@ class IndexedCorpus(Protocol):
     """Says what is held, without searching it."""
 
     def documents(self, collection_id: CollectionId) -> Sequence[IndexedDocument]:
-        """Return every document of the collection that has a chunk held."""
+        """Return each document of the collection that has a chunk held.
+
+        Its `chunk_count` is of the chunks held.
+        """
 
 
 class IndexingReporter(Protocol):

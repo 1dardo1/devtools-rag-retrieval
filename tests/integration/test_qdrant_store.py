@@ -4,7 +4,7 @@ import threading
 import warnings
 from collections.abc import Iterator, Sequence
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from uuid import uuid4
+from uuid import uuid4, uuid5
 
 import pytest
 from qdrant_client import QdrantClient, models
@@ -376,11 +376,15 @@ def test_a_404_that_is_not_about_a_missing_index_is_an_error() -> None:
 
 @pytest.mark.integration
 def test_the_documents_of_a_collection_are_listed_once_each(
-    store: QdrantVectorStore, monkeypatch: pytest.MonkeyPatch
+    store: QdrantVectorStore,
+    client: QdrantClient,
+    name: str,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr("rag_retrieval.infrastructure.qdrant_store._SCROLL_SIZE", 2)
     mine, other = CollectionId(uuid4()), CollectionId(uuid4())
-    put(store, ["a", "b", "c"], mine)
+    cut_short = put(store, ["a", "b", "c", "lost"], mine)
+    client.delete(name, [str(uuid5(cut_short.value, "3"))], wait=True)
     put(store, ["d"], mine)
     put(store, ["e"], other)
 
