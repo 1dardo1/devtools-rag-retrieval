@@ -46,6 +46,12 @@ def test_a_long_page_can_be_cut_to_the_sections_wanted() -> None:
     assert text == "# Guide\n\n## 1.0\n\nold\n"
 
 
+def test_what_comes_before_a_later_title_is_not_kept() -> None:
+    page = PAGE.replace("<h1>", "<p>An advert</p><h1>")
+    text = prepare(_manifest(_page(start_at="# Guide")), _serving(page))[0].text
+    assert text.startswith("# Guide\n")
+
+
 @pytest.mark.parametrize("field", ["start_at", "stop_before"])
 def test_a_cut_at_a_heading_that_is_gone_is_refused(field: str) -> None:
     with pytest.raises(corpus.CorpusError, match="heading"):
@@ -69,7 +75,7 @@ def test_the_manifest_is_written_and_read_back(tmp_path: Path) -> None:
 def test_the_committed_manifest_holds_every_source_the_questions_need() -> None:
     manifest = corpus.load(corpus.MANIFEST)
     urls = [page.url for page in manifest.pages]
-    assert len(urls) == len(set(urls)) == 40
+    assert len(urls) == len(set(urls)) == 45
     assert all(url.startswith("https://") for url in urls)
     assert all(len(page.sha256) == 64 for page in manifest.pages)
     assert all(library.licence for library in manifest.libraries.values())
