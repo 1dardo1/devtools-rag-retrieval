@@ -1,8 +1,7 @@
 """The query API's command: `python -m rag_retrieval.main [--host H] [--port P]`.
 
-The composition root. It wires the embeddings, Qdrant and Cloudflare's model into
-`AnswerQuery` and serves it. Only Ollama's embeddings are wired: the Cloudflare
-embedding adapter is not merged until a real call has confirmed it.
+The composition root. It wires the embeddings `EMBEDDING_PROVIDER` names, Qdrant
+and Cloudflare's model into `AnswerQuery` and serves it.
 
 Exit status: 0 the server stopped, 2 bad configuration.
 """
@@ -24,7 +23,9 @@ from rag_retrieval.config import (
     QdrantSettings,
     QuerySettings,
 )
+from rag_retrieval.domain.ports import EmbeddingProvider
 from rag_retrieval.domain.values import CollectionId
+from rag_retrieval.infrastructure.cloudflare_embeddings import CloudflareEmbeddings
 from rag_retrieval.infrastructure.cloudflare_llm import CloudflareLLM
 from rag_retrieval.infrastructure.ollama_embeddings import OllamaEmbeddings
 from rag_retrieval.infrastructure.qdrant_store import QdrantVectorStore, connect_qdrant
@@ -58,9 +59,6 @@ def main(
     except ValueError:
         _log.error("a URL, account id or key in the settings is not usable")
         return 2
-    if app is None:
-        _log.error("the Cloudflare embedding adapter is not in this build")
-        return 2
     # `log_config=None` leaves uvicorn's records to our JSON handler. No access
     # log: it holds the client's address.
     (serve or uvicorn.run)(
@@ -74,17 +72,18 @@ def main(
     return 0
 
 
-def _build() -> FastAPI | None:
-    """Wire the adapters, or `None` if the chosen embeddings are not built."""
+def _build() -> FastAPI:
+    """Wire the adapters."""
     query = QuerySettings()  # type: ignore[call-arg]
-    if query.embedding_provider != "ollama":
-        return None
-    embeddings = OllamaEmbeddings(OllamaSettings().ollama_url)  # type: ignore[call-arg]
     cloudflare = CloudflareSettings()  # type: ignore[call-arg]
-    llm = CloudflareLLM(
-        cloudflare.cloudflare_account_id,
-        cloudflare.cloudflare_api_token.get_secret_value(),
-    )
+    account = cloudflare.cloudflare_account_id
+    token = cloudflare.cloudflare_api_token.get_secret_value()
+    embeddings: EmbeddingProvider
+    if query.embedding_provider == "cloudflare":
+        embeddings = CloudflareEmbeddings(account, token)
+    else:
+        embeddings = OllamaEmbeddings(OllamaSettings().ollama_url)  # type: ignore[call-arg]
+    llm = CloudflareLLM(account, token)
     qdrant = QdrantSettings()  # type: ignore[call-arg]
     key = qdrant.qdrant_api_key
     client = connect_qdrant(

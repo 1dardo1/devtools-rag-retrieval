@@ -1,7 +1,7 @@
 # 6. Answers come from gemma-4 on Cloudflare Workers AI's free plan
 
 - **Status:** Accepted
-- **Last revised:** 2026-12-29
+- **Last revised:** 2026-12-30
 
 ## Context
 
@@ -47,11 +47,18 @@ each, which is a guess; reasoning tokens could lower it.
 **Negative: Cloudflare can change or withdraw a free service at any time.**
 Questions and retrieved passages are sent to it.
 
+**Verified by one real call** (GitHub Actions run 52719611147, 2026-12-30): the
+model answers on the free account at `POST /v1/chat/completions`, in OpenAI's
+shape (`choices[0].message.content`, `finish_reason` `stop`,
+`usage.prompt_tokens` and `completion_tokens`), with no reasoning text when
+`enable_thinking` is false. An unknown model answers `400` with the internal code
+in `errors[].code`.
+
 **Unverified:**
 
+- The refusal of a spent allowance (`429`, code 3036) and of no capacity (3040)
+  were not observed; both come from Cloudflare's errors page.
 - The quality of this model on this corpus, and on questions in Spanish, is
   unmeasured.
-- That `gemma-4-26b-a4b-it` is available on a free account is untested. It is not
-  on the list of models that require payment. Try it before writing the adapter.
 - No prohibition of a public demo or of use from the EEA was found, but not every
   Cloudflare document was reviewed.

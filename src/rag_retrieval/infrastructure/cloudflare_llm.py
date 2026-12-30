@@ -1,10 +1,10 @@
 """`gemma-4-26b-a4b-it` on Cloudflare Workers AI (ADR 0006).
 
-**Unverified: no real call has been made.** The route, the request's body, where
-the answer and the token counts are, and where an error's internal code is are
-assumptions, all in `_request_body`, `_text`, `_record_usage` and
-`_internal_codes`. Check them with the call in the pull request before relying on
-this adapter.
+A real call (GitHub Actions run 52719611147, 2026-12-30) confirmed the route,
+the request's body, where the answer and the token counts are, that no reasoning
+text comes with `enable_thinking` false, and that an error carries its internal
+code in `errors[].code`. **The codes of a spent allowance (3036) and of no
+capacity (3040) were not observed**; they come from Cloudflare's errors page.
 """
 
 import json
@@ -21,6 +21,10 @@ from urllib.parse import quote, urlsplit
 
 from rag_retrieval.domain.entities import RetrievedChunk
 from rag_retrieval.domain.errors import AnswerUnavailable, UnavailableReason
+from rag_retrieval.infrastructure.cloudflare_errors import (
+    ALLOWANCE_SPENT,
+    internal_codes,
+)
 from rag_retrieval.infrastructure.prompt import chat_messages
 from rag_retrieval.observability import record_fields
 
@@ -30,7 +34,6 @@ _TIMEOUT_SECONDS = 30.0
 _RETRY_DELAY_SECONDS = 1
 # Far above an answer of 800 tokens. No more than this is read.
 _MAX_ANSWER_BYTES = 1_000_000
-_ALLOWANCE_SPENT = "3036"
 _NO_CAPACITY = "3040"
 # What can go in a header: printable ASCII, no spaces.
 _HEADER_VALUE = re.compile(r"[!-~]+")
@@ -143,8 +146,8 @@ def _failure(status: int, body: bytes) -> Exception:
     The body is only searched for a code, never repeated.
     """
     if status == HTTPStatus.TOO_MANY_REQUESTS:
-        codes = _internal_codes(body)
-        if _ALLOWANCE_SPENT in codes:
+        codes = internal_codes(body)
+        if ALLOWANCE_SPENT in codes:
             return AnswerUnavailable(UnavailableReason.ALLOWANCE_SPENT)
         if _NO_CAPACITY in codes:
             return _TemporaryError()
@@ -154,23 +157,6 @@ def _failure(status: int, body: bytes) -> Exception:
     ):
         return _TemporaryError()
     return AnswerUnavailable(UnavailableReason.PROVIDER_ERROR)
-
-
-def _internal_codes(body: bytes) -> set[str]:
-    """Read Cloudflare's codes from `errors[].code` or `error.code`."""
-    try:
-        answer = json.loads(body)
-    except ValueError:
-        return set()
-    if not isinstance(answer, dict):
-        return set()
-    errors = answer.get("errors")
-    found = errors if isinstance(errors, list) else []
-    return {
-        str(error.get("code"))
-        for error in [*found, answer.get("error")]
-        if isinstance(error, dict)
-    }
 
 
 def _read(content: bytes) -> str:

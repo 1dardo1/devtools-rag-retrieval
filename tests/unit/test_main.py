@@ -12,6 +12,9 @@ import pytest
 import uvicorn
 from fastapi import FastAPI
 
+from rag_retrieval.application.answer_query import AnswerQuery
+from rag_retrieval.infrastructure.cloudflare_embeddings import CloudflareEmbeddings
+from rag_retrieval.infrastructure.ollama_embeddings import OllamaEmbeddings
 from rag_retrieval.main import main
 
 _COLLECTION = str(uuid.UUID(int=1))
@@ -132,16 +135,29 @@ def test_an_unusable_setting_stops_it_without_repeating_it(
     assert value not in _said(capsys)
 
 
-def test_the_hosted_embeddings_are_not_in_this_build(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize(
+    ("provider", "adapter"),
+    [("cloudflare", CloudflareEmbeddings), ("ollama", OllamaEmbeddings)],
+)
+def test_the_chosen_provider_embeds_and_has_its_own_index(
+    provider: str, adapter: type, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("EMBEDDING_PROVIDER", "cloudflare")
-    server = _Server()
+    built: list[tuple[object, str]] = []
 
-    assert main([], serve=server) == 2
+    def answer_query(embeddings: object, store: object, *rest: Any) -> object:
+        built.append((embeddings, vars(store)["_collection"]))
+        return AnswerQuery(embeddings, store, *rest)  # type: ignore[arg-type]
 
-    assert not server.served
-    assert "Cloudflare embedding adapter" in _said(capsys)
+    monkeypatch.setattr("rag_retrieval.main.AnswerQuery", answer_query)
+    monkeypatch.setenv("EMBEDDING_PROVIDER", provider)
+    if provider == "cloudflare":
+        monkeypatch.delenv("OLLAMA_URL")
+
+    assert main([], serve=_Server()) == 0
+
+    [(embeddings, collection)] = built
+    assert type(embeddings) is adapter
+    assert collection == f"chunks-{provider}-bge-m3"
 
 
 def test_run_as_a_module_it_exits_with_the_status(

@@ -14,10 +14,13 @@ import pytest
 
 from rag_retrieval.domain.errors import AnswerUnavailable, UnavailableReason
 from rag_retrieval.domain.ports import EmbeddingProvider
+from rag_retrieval.infrastructure.cloudflare_embeddings import CloudflareEmbeddings
 from rag_retrieval.infrastructure.http_embeddings import EmbeddingError
 from rag_retrieval.infrastructure.ollama_embeddings import OllamaEmbeddings
 
-PROVIDERS = ["ollama"]
+TOKEN = "not-a-real-token"  # noqa: S105
+PROVIDERS = ["cloudflare", "ollama"]
+SPENT = b'{"errors":[{"message":"m","code":3036}],"success":false,"result":{}}'
 
 
 def vector(first: float) -> list[float]:
@@ -48,9 +51,24 @@ class Server:
     release: threading.Event = field(default_factory=threading.Event)
 
 
-def _answer(body: Any) -> bytes:
-    vectors = [vector(len(text)) for text in body["input"]]
-    return json.dumps({"embeddings": vectors}).encode()
+def _cloudflare(vectors: list[list[float]], success: bool = True) -> bytes:
+    """The shape a real call answered with."""
+    result: dict[str, object] = {
+        "data": vectors,
+        "meta": {},
+        "pooling": "cls",
+        "response": None,
+        "shape": [len(vectors), 1024],
+    }
+    answer = {"result": result, "success": success, "errors": [], "messages": []}
+    return json.dumps(answer).encode()
+
+
+def _answer(path: str, body: Any) -> bytes:
+    if path.endswith("/api/embed"):
+        vectors = [vector(len(text)) for text in body["input"]]
+        return json.dumps({"embeddings": vectors}).encode()
+    return _cloudflare([vector(len(text)) for text in body["text"]])
 
 
 @pytest.fixture
@@ -69,7 +87,7 @@ def server(monkeypatch: pytest.MonkeyPatch) -> Iterator[Server]:
             if reply.stalls:
                 script.release.wait(timeout=10)
                 return
-            content = _answer(body) if reply.body is None else reply.body
+            content = _answer(self.path, body) if reply.body is None else reply.body
             self.send_response(reply.status)
             for name, value in reply.headers.items():
                 self.send_header(name, value)
@@ -97,7 +115,11 @@ def _make(provider: str, url: str) -> Make:
     def make(
         sleep: Callable[[float], None] = lambda _: None, timeout: float = 5.0
     ) -> EmbeddingProvider:
-        return OllamaEmbeddings(url, timeout=timeout, sleep=sleep)
+        if provider == "ollama":
+            return OllamaEmbeddings(url, timeout=timeout, sleep=sleep)
+        return CloudflareEmbeddings(
+            "account", TOKEN, base_url=url, timeout=timeout, sleep=sleep
+        )
 
     return make
 
@@ -131,6 +153,15 @@ def test_no_passages_means_no_request(server: Server, make: Make) -> None:
 def test_a_question_is_embedded_as_one_text(server: Server, make: Make) -> None:
     assert make().embed_question("abc").values == tuple(vector(3))
     assert [_texts(r.body) for r in server.requests] == [["abc"]]
+
+
+def test_cloudflare_is_asked_with_the_token_and_truncation(server: Server) -> None:
+    _make("cloudflare", server.url)().embed_question("q")
+
+    [request] = server.requests
+    assert request.path == "/accounts/account/ai/run/@cf/baai/bge-m3"
+    assert request.authorization == f"Bearer {TOKEN}"
+    assert request.body == {"text": ["q"], "truncate_inputs": True}
 
 
 def test_ollama_is_asked_with_truncation_and_no_token(server: Server) -> None:
@@ -257,6 +288,47 @@ def test_an_answer_without_one_1024_vector_per_text_raises(
     assert len(server.requests) == 1
 
 
+def test_a_cloudflare_answer_that_says_it_failed_raises(server: Server) -> None:
+    server.replies = [Reply(body=_cloudflare([vector(1)], success=False))]
+
+    with pytest.raises(EmbeddingError):
+        _make("cloudflare", server.url)().embed_question("q")
+
+
+def test_a_spent_allowance_stops_a_question_at_once(server: Server) -> None:
+    server.replies = [Reply(429, SPENT)]
+    sleeps: list[float] = []
+
+    with pytest.raises(AnswerUnavailable) as raised:
+        _make("cloudflare", server.url)(sleeps.append).embed_question("q")
+
+    assert raised.value.reason is UnavailableReason.ALLOWANCE_SPENT
+    assert isinstance(raised.value, EmbeddingError)
+    assert len(server.requests) == 1
+    assert sleeps == []
+
+
+def test_a_spent_allowance_is_not_retried_for_passages(server: Server) -> None:
+    server.replies = [Reply(429, SPENT)]
+    sleeps: list[float] = []
+
+    with pytest.raises(EmbeddingError, match="allowance"):
+        _make("cloudflare", server.url)(sleeps.append).embed_passages(["a"])
+
+    assert len(server.requests) == 1
+    assert sleeps == []
+
+
+@pytest.mark.parametrize("body", [b"slow down", b'{"errors":[{"code":3040}]}'])
+def test_any_other_429_from_cloudflare_is_retried(server: Server, body: bytes) -> None:
+    server.replies = [Reply(429, body), Reply()]
+    sleeps: list[float] = []
+
+    _make("cloudflare", server.url)(sleeps.append).embed_question("q")
+
+    assert sleeps == [1]
+
+
 def test_a_very_long_text_is_sent_whole_and_logged_without_it(
     server: Server, make: Make, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -317,6 +389,46 @@ def test_a_question_waits_30_seconds_and_a_passage_batch_90(
 
 def _make_with_default_timeouts(url: str) -> EmbeddingProvider:
     return OllamaEmbeddings(url)
+
+
+def test_the_token_is_in_no_error_and_no_log(
+    server: Server, caplog: pytest.LogCaptureFixture
+) -> None:
+    server.replies = [Reply(401, TOKEN.encode())]
+
+    with pytest.raises(EmbeddingError) as raised:
+        _make("cloudflare", server.url)().embed_passages(["y" * 20_001])
+
+    assert TOKEN not in str(raised.value)
+    assert TOKEN not in caplog.text
+
+
+@pytest.mark.parametrize(("account", "token"), [("", TOKEN), ("account", "")])
+def test_empty_cloudflare_credentials_are_refused(account: str, token: str) -> None:
+    with pytest.raises(ValueError, match="Cloudflare"):
+        CloudflareEmbeddings(account, token)
+
+
+def test_blank_space_around_the_credentials_is_dropped(server: Server) -> None:
+    provider = CloudflareEmbeddings(" account\n", f" {TOKEN}\r\n", base_url=server.url)
+
+    provider.embed_question("q")
+
+    [request] = server.requests
+    assert request.path == "/accounts/account/ai/run/@cf/baai/bge-m3"
+    assert request.authorization == f"Bearer {TOKEN}"
+
+
+@pytest.mark.parametrize(
+    "token", ["hunter2\nx", "hunter2\r\nx: y", "hunter 2", "hunter2\u00e9", " \n"]
+)
+def test_a_token_that_cannot_be_a_header_is_refused_without_repeating_it(
+    token: str,
+) -> None:
+    with pytest.raises(ValueError, match="Cloudflare") as raised:
+        CloudflareEmbeddings("account", token)
+
+    assert "hunter" not in str(raised.value)
 
 
 @pytest.mark.parametrize("url", ["file:///etc", "ollama.example", ""])
