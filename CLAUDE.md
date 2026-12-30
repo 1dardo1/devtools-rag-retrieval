@@ -124,7 +124,8 @@ disagree, the collaboration protocol wins. There are no hooks yet; they would ru
 **The toolchain scaffold is complete.** All five pull requests are merged: the
 working agreement, `docs/ARCHITECTURE.md` with ADRs 0001 and 0002, the toolchain,
 CI, and the pinned contracts dependency (now `v0.4.0`, never `v0.2.0`).
-CI's one job, `Lint, types, tests`, is green on `main`.
+CI's checks are the job `Lint, types, tests`; two more jobs build and start the
+container.
 
 - **Content fetch and report-back are decided** (contracts ADRs 0010 to 0012).
   Ingestion's content route and its consumer of the results are built; the
@@ -155,12 +156,16 @@ CI's one job, `Lint, types, tests`, is green on `main`.
   `POST /query` and `GET /health` in `api/`, `CloudflareLLM`, and the command
   `python -m rag_retrieval.main`. **It is not deployed**, and it has not been run
   against Cloudflare.
+- **The deployment files are built:** `Dockerfile`, `render.yaml` for the query API
+  and `compose.yaml` with the app and Qdrant. CI builds and starts the image and
+  the stack with dummy settings. The hand-run smoke check is removed.
 - **The Cloudflare embedding adapter is built** and wired into the query API
   (`EMBEDDING_PROVIDER=cloudflare`) and the consumer. A real call on
   2026-12-30 (GitHub Actions run 52719611147) confirmed the request and answer of
   both Workers AI models. **A spent allowance (429, code 3036) was not observed**;
   both adapters report it as `AnswerUnavailable` with `ALLOWANCE_SPENT`.
-- **Next:** a first run of the consumer by hand.
+- **Next:** a first run of the consumer by hand, and Carlos creates the Render
+  service.
 
 **Keep this section current.** It is the first thing a new session reads, and a
 stale one sends the work in the wrong direction.

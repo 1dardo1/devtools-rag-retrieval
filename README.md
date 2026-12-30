@@ -2,7 +2,8 @@
 Retrieval and answering service for a RAG system over developer documentation. Idempotent event consumer, hybrid search on Qdrant, and quantitative evaluation with Ragas.
 
 **Status:** Phase 9 has started. The indexing adapters, the consumer's command
-and the query API exist and nothing is deployed. A workflow runs the consumer. The
+and the query API exist. A workflow runs the consumer, and the API is described
+for Render; **nothing has been deployed from here.** The
 ingestion service and the event contract live in `devtools-rag-ingestion` and
 `devtools-rag-contracts`.
 
@@ -55,6 +56,28 @@ refusal of a spent allowance has not been observed.
 uv sync --locked
 uv run python -m rag_retrieval.main --port 8000
 ```
+
+### With Docker
+
+```
+CLOUDFLARE_ACCOUNT_ID=... CLOUDFLARE_API_TOKEN=... docker compose up --wait
+```
+
+This starts the API on `127.0.0.1:8000` and an empty Qdrant on `127.0.0.1:6333`.
+To answer anything, the consumer has to fill it, run outside Compose with that
+`QDRANT_URL`, and `QUERY_COLLECTION_ID` has to name the collection it indexed.
+
+### On Render
+
+`render.yaml` describes a free web service in Frankfurt that deploys `main` once
+its checks pass (ADR 0011). Render asks for `QUERY_COLLECTION_ID`,
+`CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `QDRANT_URL` and
+`QDRANT_API_KEY`; none of them is in the repository. The demonstration is the
+`/docs` page.
+
+**The service sleeps after 15 minutes without traffic and takes about a minute to
+wake.** The free plan's 750 hours a month are per workspace, shared with
+ingestion if both are in one.
 
 ## The consumer
 

@@ -1,11 +1,11 @@
-# Every check a contributor runs locally, run again on a clean machine.
+# Every check a contributor runs locally, run again on a clean machine, and the
+# container built and started.
 #
-# The same single job as the other two repositories' `checks`, for the same
+# `checks` is the same single job as the other two repositories', for the same
 # reasons (ingestion ADR 0008): one job rather than four, because each would pay
 # the same setup for seconds of work, and every action pinned to a commit rather
-# than a tag. One step fewer than contracts: this is a service, not a library its
-# consumers build from source, so there is no package step until Phase 10's image
-# job. Retrieval ADR 0002.
+# than a tag. No package step, unlike contracts: the `image` job is what proves
+# the build. Retrieval ADR 0002.
 name: CI
 
 on:
@@ -79,3 +79,75 @@ jobs:
         run: |
           uv run coverage report --format=markdown --fail-under=0 >> "$GITHUB_STEP_SUMMARY"
           uv run coverage report
+
+  # The image is built from a copy of some of the files, so a build or a start
+  # can fail while every other check passes. The settings are dummies: starting
+  # and `/health` call no provider.
+  image:
+    name: Image builds and starts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build the image
+        run: docker build --tag devtools-rag-retrieval:ci .
+
+      - name: Start the container
+        run: |
+          docker run --detach --name retrieval \
+            --env QUERY_COLLECTION_ID=00000000-0000-0000-0000-000000000000 \
+            --env EMBEDDING_PROVIDER=cloudflare \
+            --env CLOUDFLARE_ACCOUNT_ID=dummy \
+            --env CLOUDFLARE_API_TOKEN=dummy \
+            --env QDRANT_URL=http://127.0.0.1:1 \
+            --publish 8000:8000 \
+            devtools-rag-retrieval:ci
+
+      - name: Wait for it to answer
+        run: |
+          for _ in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:8000/health; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "the container never answered; its logs follow" >&2
+          docker logs retrieval >&2
+          exit 1
+
+      - name: Show the container's logs
+        if: ${{ always() }}
+        run: docker logs retrieval || echo "no container to show logs for"
+
+      - name: Stop the container
+        if: ${{ always() }}
+        run: docker rm --force retrieval || true
+
+  compose:
+    name: Compose starts the stack
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_ACCOUNT_ID: dummy
+      CLOUDFLARE_API_TOKEN: dummy
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Start the stack
+        run: docker compose up --detach --wait
+
+      - name: Ask for its health
+        run: curl --silent --fail --show-error http://127.0.0.1:8000/health
+
+      - name: Show what the stack said
+        if: ${{ always() }}
+        run: docker compose logs || echo "no stack to show logs for"
+
+      - name: Tear the stack down
+        if: ${{ always() }}
+        run: docker compose down --volumes || true

@@ -1,7 +1,7 @@
 # 2. The toolchain is ingestion's, and only the differences are recorded
 
 - **Status:** Accepted
-- **Last revised:** 2026-12-29
+- **Last revised:** 2026-12-30
 
 ## Context
 
@@ -52,7 +52,7 @@ which `mypy` pulls in, is 0.13.1 here and in contracts but 0.8.0 in ingestion.
 | `alembic`, `psycopg`, migrations | Nothing | No relational store (`docs/ARCHITECTURE.md` §3) |
 | `fastapi`, `uvicorn`, `pydantic-settings`, `httpx2` | Nothing yet | No app until Phase 9 |
 | `testcontainers`, the `integration` marker | Nothing yet | No container; the first test that needs one declares the marker |
-| `Dockerfile`, `compose.yaml`, `render.yaml`, their jobs | Nothing | Phases 10 and 12 |
+| Compose with PostgreSQL, Redis and a relay | Compose with the app and Qdrant | What this service runs with. Its image and `render.yaml` follow ingestion's |
 | `D107` ignored | Not ignored | No domain exceptions yet; the pull request that adds the first adds the exemption. `ARG001`/`ARG002` are ignored in tests, as in ingestion, since the first `Protocol` fakes |
 | Coverage floor 99 | Floor 100 | Below |
 
@@ -92,18 +92,20 @@ Over a package with no statements, 100 is what the suite reaches. The floor is
 the measured number rounded down, as ingestion ADR 0024 set. There is no
 integration half yet, so a local report is the number CI enforces.
 
-### CI: one job, `Lint, types, tests`, and no package step
+### CI: `Lint, types, tests`, two container jobs and no package step
 
-One job, like the other two repositories (ingestion ADR 0008). It runs on pushes
+The checks are one job, like the other two repositories (ingestion ADR 0008). It runs on pushes
 to `main` and every pull request, reads the repository only, and pins every
 action to a commit. It installs with `uv sync --locked --all-groups`, then runs
 lint, format, types, the tests under `coverage`, and two coverage reports. Every
 check after the first runs even if an earlier one failed.
 
 There is no package step, unlike contracts, which is a library its consumers
-build from source. Retrieval is a service. The gap that step closes, a module the
-build leaves out, is accepted until Phase 10 adds an image job, which closes it
-the way it does for ingestion.
+build from source. Retrieval is a service, and the job `Image builds and starts`
+is what proves the build: it starts the container with dummy settings and asks
+`/health`. A third job, `Compose starts the stack`, does the same through
+`compose.yaml`. Neither calls a provider, so neither shows that a question can be
+answered.
 
 Whether the job is a required check is set in the `main` ruleset in GitHub, not
 here, and only after the job has run once.
@@ -117,8 +119,8 @@ of versions, so a review comment means the same thing in each.
 first real module keeps it or lowers it in a pull request that says why. Since
 the floor is compared unrounded, a floor equal to the displayed number can fail.
 
-**Negative: no package step until Phase 10.** A module the build leaves out
-passes every check, because every check runs against an editable install.
+**Negative: the image job imports only what starting the API imports.** A module
+the build leaves out that only the consumer uses would pass it.
 
 **Negative: pinning to ingestion's versions makes upgrades a three-repository
 change.** A tool upgrade is a deliberate pull request in each, paired by hand.
