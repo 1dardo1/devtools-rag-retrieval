@@ -112,6 +112,16 @@ class IndexingReporter(Protocol):
         """Report that the document cannot be indexed, and why."""
 
 
+class QuestionRewriter(Protocol):
+    """Puts a question in the words to search for."""
+
+    def rewrite(self, question: str) -> Sequence[str]:
+        """Return queries to search for besides the question, perhaps none.
+
+        Raises `AnswerUnavailable` if it cannot.
+        """
+
+
 class LLMClient(Protocol):
     """A language model that answers from passages."""
 

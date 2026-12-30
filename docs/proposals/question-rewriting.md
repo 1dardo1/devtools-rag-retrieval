@@ -1,7 +1,7 @@
 # Proposal: rewrite the question before searching
 
 - **Status:** Approved by Carlos on 2026-12-30, with the recommended answer to every
-  question. Nothing is built.
+  question. Built, switched off; not measured yet.
 - **Date:** 2026-12-30
 - **Scope:** one new port, one adapter, and a change to `AnswerQuery`. No new
   dependency, no change to the API, the index or the contracts.
@@ -50,8 +50,9 @@ The best of each search, then the second of each, without repeats, until there a
 five. So each half of a question has a place.
 
 **Rejected: more passages.** It does not correct spelling, and every question would
-pay for it: passages are most of what an answer costs. **The cost:** a simple question
-may lose its fourth or fifth passage to one from a rewrite. Decision 6 measures it.
+pay for it: passages are most of what an answer costs. **The cost:** the question as asked
+keeps its best three passages beside one rewrite, or its best two beside two.
+Decision 6 measures it.
 
 ### 3. A failed rewrite is not a failed question
 

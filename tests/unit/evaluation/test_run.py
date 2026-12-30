@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 import run
-from fakes import InMemoryVectorStore, LengthEmbeddings, RecordingLLM
+from fakes import FixedRewriter, InMemoryVectorStore, LengthEmbeddings, RecordingLLM
 from judge import JudgeError
 from questions import Question
 
@@ -20,6 +20,7 @@ from rag_retrieval.domain.values import (
     DocumentId,
     DocumentMetadata,
 )
+from rag_retrieval.observability import record_fields
 
 _COLLECTION = CollectionId(uuid.UUID(int=1))
 
@@ -162,3 +163,44 @@ def test_what_was_measured_is_on_disk_when_the_run_dies(tmp_path: Path) -> None:
     report = out.read_text()
     assert "Incomplete: 1 of 3" in report
     assert "the model's answer" in report
+
+
+def test_the_report_says_what_else_was_searched_for() -> None:
+    judge = _Judge()
+    rewriter = run.KeepingRewriter(FixedRewriter("a better question"))
+    store = InMemoryVectorStore()
+    query = AnswerQuery(LengthEmbeddings(), store, RecordingLLM(), 5, rewriter=rewriter)
+    results = run.evaluate(_QUESTIONS[:1], query, judge, _COLLECTION)
+
+    report = run.render(results, _QUESTIONS[:1], judge, rewriter.kept)
+
+    assert "| questions rewritten first | yes |" in report
+    assert "Also searched for: a better question" in report
+    without = run.render(results, _QUESTIONS[:1], judge)
+    assert "| questions rewritten first | no |" in without
+
+
+class _Spends(RecordingLLM):
+    def answer(self, question: str, passages: Sequence[RetrievedChunk]) -> str:
+        record_fields(prompt_tokens=100, rewrite_prompt_tokens=7)
+        return super().answer(question, passages)
+
+
+def test_the_tokens_of_the_rewrite_are_added_to_the_answers() -> None:
+    [result] = run.evaluate(
+        _QUESTIONS[:1], _answer_query(_Spends()), _Judge(), _COLLECTION
+    )
+    assert result.prompt_tokens == 107
+
+
+class _CannotRewrite(RecordingLLM):
+    def answer(self, question: str, passages: Sequence[RetrievedChunk]) -> str:
+        record_fields(rewrite_failed="temporarily_unavailable")
+        return super().answer(question, passages)
+
+
+def test_a_failed_rewrite_is_counted_and_fails_the_run(tmp_path: Path) -> None:
+    out = tmp_path / "report.md"
+    query = _answer_query(_CannotRewrite())
+    assert run.measure(_QUESTIONS, query, _Judge(), _COLLECTION, out, {}) == 1
+    assert "| rewrites that failed, so nothing was added | 3 |" in out.read_text()

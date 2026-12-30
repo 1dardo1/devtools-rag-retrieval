@@ -45,12 +45,14 @@ class QuerySettings(_FromEnvironment):
 
     ADRs 0007 and 0014. Without `QUERY_API_KEY` anyone can ask.
     `QUERY_GUEST_KEY` is for people given a link, with a day's limit of its own.
+    `REWRITE_QUESTIONS` searches for the model's rewriting of a question too.
     """
 
     query_collection_id: UUID
     embedding_provider: Literal["cloudflare", "ollama"]
     query_api_key: SecretStr | None = None
     query_guest_key: SecretStr | None = None
+    rewrite_questions: bool = False
 
     @field_validator("query_api_key", "query_guest_key")
     @classmethod

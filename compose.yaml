@@ -30,6 +30,7 @@ services:
       # Unset, anyone who reaches the port can ask.
       QUERY_API_KEY: ${QUERY_API_KEY:-}
       QUERY_GUEST_KEY: ${QUERY_GUEST_KEY:-}
+      REWRITE_QUESTIONS: ${REWRITE_QUESTIONS:-false}
       CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID:?set it to your account id}
       CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:?set it to a Workers AI token}
       # The collection questions are asked of. All zeros holds nothing.

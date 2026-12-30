@@ -2,8 +2,11 @@
 
 import hashlib
 import uuid
+from collections.abc import Sequence
 
+import pytest
 from fakes import (
+    FixedRewriter,
     InMemoryContentSource,
     InMemoryVectorStore,
     LengthEmbeddings,
@@ -14,11 +17,14 @@ from fakes import (
 from rag_retrieval.application.answer_query import AnswerQuery
 from rag_retrieval.application.index_document import IndexDocument
 from rag_retrieval.domain.entities import Answer, Chunk, RetrievedChunk
+from rag_retrieval.domain.errors import AnswerUnavailable, UnavailableReason
+from rag_retrieval.domain.ports import QuestionRewriter
 from rag_retrieval.domain.values import (
     CollectionId,
     ContentHash,
     DocumentId,
     DocumentMetadata,
+    Embedding,
     Query,
 )
 
@@ -129,3 +135,83 @@ def test_the_budget_is_24000_characters_unless_said() -> None:
     ).execute(Query("What?", _COLLECTION))
 
     assert [len(hit.chunk.text) for hit in answer.grounded_on] == [1]
+
+
+def _grounds(service: _Service, rewriter: QuestionRewriter, limit: int) -> list[str]:
+    """Ask "What?" and return the passages the model was given."""
+    answer = AnswerQuery(
+        LengthEmbeddings(), service.store, service.llm, limit, rewriter=rewriter
+    ).execute(Query("What?", _COLLECTION))
+    assert service.llm.asked == [("What?", answer.grounded_on)]
+    return [hit.chunk.text for hit in answer.grounded_on]
+
+
+def test_the_question_and_its_rewrites_take_turns_and_nothing_is_repeated() -> None:
+    service = _Service()
+    # The fake search is by length. "What?" is 5 long: it finds a, b, then c.
+    service.index(10, "a" * 5 + "\n\n" + "b" * 7 + "\n\n" + "c" * 20)
+
+    # "x" * 21 finds c, b, then a; "x" * 7 finds b first, which is already in.
+    rewriter = FixedRewriter("x" * 21, "x" * 7)
+
+    assert _grounds(service, rewriter, 3) == ["a" * 5, "c" * 20, "b" * 7]
+    service.llm.asked.clear()
+    assert _grounds(service, rewriter, 2) == ["a" * 5, "c" * 20]
+
+
+class _FailingRewriter:
+    def rewrite(self, question: str) -> Sequence[str]:
+        raise AnswerUnavailable(UnavailableReason.TEMPORARILY_UNAVAILABLE)
+
+
+def test_a_question_that_cannot_be_rewritten_is_answered_and_the_log_says_so(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    service = _Service()
+    service.index(10, "aaaaa")
+
+    assert _grounds(service, _FailingRewriter(), 5) == ["aaaaa"]
+
+    [record] = caplog.records
+    assert vars(record)["reason"] == "temporarily_unavailable"
+
+
+class _EmbedsOnlyTheQuestion(LengthEmbeddings):
+    def embed_question(self, question: str) -> Embedding:
+        if question != "What?":
+            raise AnswerUnavailable(UnavailableReason.TEMPORARILY_UNAVAILABLE)
+        return super().embed_question(question)
+
+
+def test_a_rewrite_that_cannot_be_searched_for_does_not_fail_the_question() -> None:
+    service = _Service()
+    service.index(10, "aaaaa")
+    answer = AnswerQuery(
+        _EmbedsOnlyTheQuestion(),
+        service.store,
+        service.llm,
+        5,
+        rewriter=FixedRewriter("rewritten"),
+    ).execute(Query("What?", _COLLECTION))
+
+    assert [hit.chunk.text for hit in answer.grounded_on] == ["aaaaa"]
+
+
+class _FindsOneForARewrite(InMemoryVectorStore):
+    def search(
+        self, query: Query, embedding: Embedding, limit: int
+    ) -> Sequence[RetrievedChunk]:
+        most = limit if query.question == "What?" else 1
+        return super().search(query, embedding, most)
+
+
+def test_a_rewrite_that_finds_little_leaves_its_turns_to_the_question() -> None:
+    service = _Service()
+    service.index(10, "a" * 5 + "\n\n" + "b" * 7 + "\n\n" + "c" * 20)
+    store = _FindsOneForARewrite()
+    store.documents, store.entries = service.store.documents, service.store.entries
+    service.store = store
+
+    grounds = _grounds(service, FixedRewriter("x" * 21), 5)
+
+    assert grounds == ["a" * 5, "c" * 20, "b" * 7]
