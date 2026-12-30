@@ -1,0 +1,52 @@
+# Measures the answers over the indexed corpus, by hand. It spends a good part of
+# the day's free Workers AI allowance: run it once a day at most.
+name: Evaluate
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+
+jobs:
+  evaluate:
+    name: Ask the questions and write the report
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: consumer
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+        with:
+          version: "0.12.10"
+
+      - name: Install the locked dependency set
+        run: uv sync --locked --group evaluation
+
+      # The report goes to the run's summary; commit it from there if wanted.
+      - name: Evaluate
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          QDRANT_URL: ${{ secrets.QDRANT_URL }}
+          QDRANT_API_KEY: ${{ secrets.QDRANT_API_KEY }}
+          QUERY_COLLECTION_ID: ${{ secrets.QUERY_COLLECTION_ID }}
+          RAGAS_DO_NOT_TRACK: "true"
+        run: uv run python evaluation/run.py
+
+      - name: Show the report
+        if: ${{ always() }}
+        run: |
+          if [ -f evaluation-report.md ]; then
+            cat evaluation-report.md >> "$GITHUB_STEP_SUMMARY"
+          fi

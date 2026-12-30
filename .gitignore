@@ -27,3 +27,4 @@ htmlcov/
 
 # Agent
 .claude/settings.local.json
+evaluation-report.md
