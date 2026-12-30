@@ -137,3 +137,22 @@ Each uploaded document keeps its page's address in `source_url`. The sites serve
 their latest version, which may be newer than the version recorded: a page whose
 text changed is left out and the run fails. `--pin` records the new text, to be
 reviewed as a change to the manifest.
+
+## Evaluation
+
+`evaluation/questions.json` holds 27 questions the corpus answers and 5 it does
+not. **An AI agent checked their expected answers against the documentation, and
+Carlos accepted them on 2026-12-30 without verifying each himself.**
+
+```
+uv sync --locked --group evaluation
+uv run python evaluation/run.py
+```
+
+It asks each question of the indexed corpus and writes `evaluation-report.md`:
+whether a right page was among the five passages sent to the model (hit@5 and
+MRR), Ragas's faithfulness judged by the same model, seconds, tokens and
+estimated neurons. A question that got no answer is counted apart, not as a miss,
+and a run that retrieved nothing at all says so and fails. The `Evaluate` workflow runs it and shows the report in the
+run's summary. It needs `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`,
+`QDRANT_URL`, `QDRANT_API_KEY` and `QUERY_COLLECTION_ID`.
