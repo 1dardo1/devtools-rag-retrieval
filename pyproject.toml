@@ -15,10 +15,12 @@ license = { file = "LICENSE" }
 # `qdrant-client`: ADR 0012; 1.21 knows the server's BM25 text queries.
 # `fastapi` and `uvicorn`: the query endpoint, at ingestion's floors (query
 # proposal, decision 1). Not `uvicorn[standard]`: ingestion ADR 0019.
+# `pypdf`: the text of an uploaded PDF, pure Python and BSD-3-Clause. ADR 0017.
 dependencies = [
     "devtools-rag-contracts",
     "fastapi>=0.141.1",
     "pydantic-settings>=2.15.0",
+    "pypdf>=7.4.0",
     "qdrant-client>=1.21.0",
     "redis>=7.0.0",
     "uvicorn>=0.38.0",
