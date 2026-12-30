@@ -2,7 +2,7 @@
 
 `questions.json` holds the questions. An AI agent wrote their expected answers
 and checked them against the documentation and, for 1 to 32, the running tools.
-Carlos accepted those on 2026-12-30 without verifying each himself; 33 to 44, the
+Carlos accepted those on 2026-12-30 without verifying each himself; 33 to 50, the
 harder ones, came later and no person has verified them.
 """
 
