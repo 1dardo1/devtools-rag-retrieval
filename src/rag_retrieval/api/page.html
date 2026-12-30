@@ -7,53 +7,69 @@
 <style>
 :root { color-scheme: light dark; --line: #8884; --accent: #2563eb; }
 * { box-sizing: border-box; }
-body { margin: 0 auto; max-width: 46rem; padding: 1.25rem; line-height: 1.55;
+body { margin: 0 auto; max-width: 46rem; padding: 0 1rem; line-height: 1.55;
+  min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column;
   font-family: system-ui, sans-serif; }
-h1 { font-size: 1.4rem; margin: 0 0 .25rem; }
-p.note { margin: 0 0 1.25rem; opacity: .75; }
-textarea, input, button { font: inherit; border-radius: .5rem; }
-textarea, input { width: 100%; padding: .7rem; border: 1px solid var(--line); }
-textarea { min-height: 6rem; resize: vertical; }
-button { margin-top: .75rem; padding: .65rem 1.4rem; border: 0; cursor: pointer;
-  background: var(--accent); color: #fff; }
-button:disabled { opacity: .5; cursor: progress; }
-button.link { background: none; color: inherit; text-decoration: underline;
-  padding: 0; margin-left: 1rem; }
-#status { min-height: 1.5rem; margin: .75rem 0; }
-#status.error { color: #dc2626; }
-#answer p { white-space: pre-wrap; overflow-wrap: anywhere; }
-#answer pre { padding: .8rem; border: 1px solid var(--line); border-radius: .5rem;
+header { padding-top: 1rem; }
+h1 { font-size: 1.25rem; margin: 0 0 .25rem; }
+p.note { margin: 0; opacity: .75; font-size: .9rem; }
+main { flex: 1; padding: 1rem 0; }
+.question { width: fit-content; max-width: 85%; margin: 1.5rem 0 1rem auto;
+  padding: .6rem .9rem; border-radius: 1rem 1rem .25rem 1rem; background: var(--accent);
+  color: #fff; white-space: pre-wrap; overflow-wrap: anywhere; scroll-margin-top: 1rem; }
+.status { opacity: .75; }
+.status.error { color: #dc2626; opacity: 1; }
+.answer p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.answer pre { padding: .8rem; border: 1px solid var(--line); border-radius: .5rem;
   overflow-x: auto; }
-#sources, #others { padding-left: 0; list-style: none; overflow-wrap: anywhere; }
-#answer li { margin: .35rem 0; overflow-wrap: anywhere; }
+.answer li { margin: .35rem 0; overflow-wrap: anywhere; }
+h2 { font-size: 1rem; margin: 1rem 0 .25rem; }
+ul.pages { padding-left: 0; list-style: none; overflow-wrap: anywhere;
+  font-size: .9rem; margin: .25rem 0; }
 code { font-size: .92em; background: #8882; border-radius: .25rem; padding: 0 .2em; }
-summary { cursor: pointer; opacity: .75; }
+summary { cursor: pointer; opacity: .75; font-size: .9rem; }
+/* The question box stays at the foot of the window, over the conversation. */
+footer { position: sticky; bottom: 0; background: Canvas; padding: .5rem 0;
+  padding-bottom: calc(.75rem + env(safe-area-inset-bottom)); }
+textarea, input, button { font: inherit; }
+textarea, input { width: 100%; border: 1px solid var(--line); background: transparent;
+  color: inherit; }
+input { padding: .5rem .7rem; border-radius: .5rem; margin-bottom: .5rem; }
+.bar { display: flex; align-items: flex-end; gap: .5rem; border: 1px solid var(--line);
+  border-radius: 1.5rem; padding: .35rem .35rem .35rem 1rem; }
+.bar:focus-within { border-color: var(--accent); }
+textarea { border: 0; outline: 0; resize: none; padding: .5rem 0; max-height: 9rem; }
+button { border: 0; cursor: pointer; }
+#ask { background: var(--accent); color: #fff; border-radius: 1.25rem;
+  padding: .5rem 1.1rem; }
+#ask:disabled { opacity: .5; cursor: progress; }
+button.link { background: none; color: inherit; text-decoration: underline;
+  padding: .35rem 0 0; font-size: .85rem; opacity: .75; }
 [hidden] { display: none; }
 </style>
 </head>
 <body>
-<h1>Devtools RAG</h1>
-<p class="note">Questions about the FastAPI, Pydantic, uv, Redis and pytest
-documentation that was loaded. Answers can be wrong: check the sources.</p>
-<form id="form">
-  <div id="key-row">
-    <label for="key">Access key</label>
-    <input id="key" type="password" autocomplete="off">
-  </div>
-  <p><label for="question">Question</label>
-  <textarea id="question" maxlength="500" required
-    placeholder="How do I write a field validator in Pydantic?"></textarea></p>
-  <button id="ask" type="submit">Ask</button>
-  <button id="forget" class="link" type="button" hidden>Change the access key</button>
-</form>
-<div id="status" role="status" aria-live="polite"></div>
-<div id="answer"></div>
-<h2 id="sources-title" hidden>Sources</h2>
-<ul id="sources"></ul>
-<details id="others-box" hidden>
-  <summary>Other passages retrieved, not cited</summary>
-  <ul id="others"></ul>
-</details>
+<header>
+  <h1>Devtools RAG</h1>
+  <p class="note">Questions about the FastAPI, Pydantic, uv, Redis and pytest
+  documentation that was loaded. Each question is answered on its own. Answers can
+  be wrong: check the sources.</p>
+</header>
+<main id="chat" aria-live="polite"></main>
+<footer>
+  <form id="form">
+    <div id="key-row">
+      <input id="key" type="password" autocomplete="off" placeholder="Access key"
+        aria-label="Access key">
+    </div>
+    <div class="bar">
+      <textarea id="question" rows="1" maxlength="500" required aria-label="Question"
+        placeholder="Ask about the documentation"></textarea>
+      <button id="ask" type="submit">Ask</button>
+    </div>
+    <button id="forget" class="link" type="button" hidden>Change the access key</button>
+  </form>
+</footer>
 <script>
 "use strict";
 const byId = (id) => document.getElementById(id);
@@ -73,11 +89,6 @@ function keep(key) {
     if (key) localStorage.setItem(stored, key);
     else localStorage.removeItem(stored);
   } catch { /* Private browsing: the field keeps it until the page closes. */ }
-}
-
-function say(text, failed) {
-  byId("status").textContent = text;
-  byId("status").className = failed ? "error" : "";
 }
 
 function element(tag, text) {
@@ -105,8 +116,7 @@ function inline(node, text) {
   return node;
 }
 
-function showAnswer(text) {
-  const answer = byId("answer");
+function showAnswer(answer, text) {
   let lists = [];
   let paragraph = null;
   let code = null;
@@ -202,40 +212,72 @@ function listPages(list, sources) {
 }
 
 // An answer that cites nothing has all its passages listed.
-function showSources(sources, answer) {
+function showSources(turn, sources, answer) {
   const numbers = cited(answer);
   let used = sources.filter((source) => numbers.has(source.number));
   if (!used.length) used = sources;
+  if (!used.length) return;
+  const list = element("ul", "");
+  list.className = "pages";
+  listPages(list, used);
+  turn.append(element("h2", "Sources"), list);
   const rest = sources.filter((source) => !used.includes(source));
-  listPages(byId("sources"), used);
-  listPages(byId("others"), rest);
-  byId("sources-title").hidden = used.length === 0;
-  byId("others-box").hidden = rest.length === 0;
-  byId("others-box").open = false;
+  if (!rest.length) return;
+  const others = element("ul", "");
+  others.className = "pages";
+  listPages(others, rest);
+  const box = element("details", "");
+  box.append(element("summary", "Other passages retrieved, not cited"), others);
+  turn.append(box);
+}
+
+function fit() {
+  const box = byId("question");
+  box.style.height = "auto";
+  box.style.height = box.scrollHeight + "px";
+}
+
+// One question and, under it, what came back.
+function addTurn(question) {
+  const asked = element("div", question);
+  asked.className = "question";
+  const turn = element("section", "");
+  const status = element("p", "Thinking…");
+  status.className = "status";
+  turn.append(asked, status);
+  byId("chat").append(turn);
+  asked.scrollIntoView({ block: "start", behavior: "smooth" });
+  return { turn, status, asked };
 }
 
 async function ask(event) {
   event.preventDefault();
   const question = byId("question").value.trim();
-  if (!question) return;
+  if (!question || byId("ask").disabled) return;
   const key = byId("key").value.trim() || read();
+  const { turn, status, asked } = addTurn(question);
+  // A refused question goes back to the box, to be sent again.
+  const fail = (text) => {
+    status.textContent = text;
+    status.className = "status error";
+    if (!byId("question").value) byId("question").value = question;
+    fit();
+    // The footer has just grown: keep the reason above it.
+    status.style.scrollMarginBottom = document.querySelector("footer").offsetHeight + "px";
+    status.scrollIntoView({ block: "nearest" });
+  };
   if (!/^[ -~]*$/.test(key)) {
     keep("");
     showKey(false);
-    say("That access key has characters a key cannot have. Type it again.", true);
+    fail("That access key has characters a key cannot have. Type it again.");
     return;
   }
-  byId("answer").replaceChildren();
-  byId("sources").replaceChildren();
-  byId("others").replaceChildren();
-  byId("sources-title").hidden = true;
-  byId("others-box").hidden = true;
+  byId("question").value = "";
+  fit();
   byId("ask").disabled = true;
-  say("Thinking…");
-  const slow = setTimeout(
-    () => say("Still working. A sleeping service takes about a minute to wake up."),
-    8000,
-  );
+  const slow = setTimeout(() => {
+    status.textContent = "Still working. A sleeping service takes about a minute to wake up.";
+  }, 8000);
   try {
     const headers = { "Content-Type": "application/json" };
     if (key) headers["X-API-Key"] = key;
@@ -243,25 +285,29 @@ async function ask(event) {
       method: "POST", headers, body: JSON.stringify({ question }),
     });
     const body = await response.json().catch(() => ({}));
+    clearTimeout(slow);
     if (response.status === 401) {
       keep("");
       byId("key").value = "";
       showKey(false);
-      say(key ? "That access key is not right." : "Enter the access key.", true);
+      fail(key ? "That access key is not right." : "Enter the access key.");
     } else if (!response.ok) {
-      say(body.detail || "The service could not answer. Try again later.", true);
+      fail(body.detail || "The service could not answer. Try again later.");
     } else {
       if (key) {
         keep(key);
         byId("key").value = key;
         showKey(true);
       }
-      say("");
-      showAnswer(body.answer);
-      showSources(body.sources, body.answer);
+      const answer = element("div", "");
+      answer.className = "answer";
+      showAnswer(answer, body.answer);
+      status.replaceWith(answer);
+      showSources(turn, body.sources, body.answer);
+      asked.scrollIntoView({ block: "start", behavior: "smooth" });
     }
   } catch {
-    say("The service could not be reached. Try again.", true);
+    fail("The service could not be reached. Try again.");
   } finally {
     clearTimeout(slow);
     byId("ask").disabled = false;
@@ -269,6 +315,15 @@ async function ask(event) {
 }
 
 byId("form").addEventListener("submit", ask);
+byId("question").addEventListener("input", fit);
+// With a keyboard, Enter sends and Shift+Enter starts a line. A touch keyboard's
+// Enter starts a line: there the button sends.
+byId("question").addEventListener("keydown", (event) => {
+  if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+  if (!matchMedia("(pointer: fine)").matches) return;
+  event.preventDefault();
+  byId("form").requestSubmit();
+});
 byId("forget").addEventListener("click", () => {
   keep("");
   byId("key").value = "";
