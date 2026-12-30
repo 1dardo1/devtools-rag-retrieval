@@ -44,11 +44,16 @@ input { padding: .5rem .7rem; border-radius: .5rem; margin-bottom: .5rem; }
 .bar:focus-within { border-color: var(--accent); }
 textarea { border: 0; outline: 0; resize: none; padding: .5rem 0; max-height: 9rem; }
 button { border: 0; cursor: pointer; }
-#ask { background: var(--accent); color: #fff; border-radius: 1.25rem;
+#ask, button.main { background: var(--accent); color: #fff; border-radius: 1.25rem;
   padding: .5rem 1.1rem; }
-#ask:disabled { opacity: .5; cursor: progress; }
+#ask:disabled, button.main:disabled { opacity: .5; cursor: progress; }
 button.link { background: none; color: inherit; text-decoration: underline;
   padding: .35rem 0 0; font-size: .85rem; opacity: .75; }
+.about, #upload p { font-size: .85rem; margin: .4rem 0; overflow-wrap: anywhere; }
+#upload { border: 1px solid var(--line); border-radius: .75rem; padding: .4rem .9rem;
+  margin-top: .5rem; }
+#upload p.error { color: #dc2626; }
+.about .link { padding: 0; font-size: inherit; }
 [hidden] { display: none; }
 </style>
 </head>
@@ -82,7 +87,21 @@ button.link { background: none; color: inherit; text-decoration: underline;
         placeholder="Ask about the documentation"></textarea>
       <button id="ask" type="submit">Ask</button>
     </div>
+    <p id="about" class="about" hidden>Asking only about <strong id="about-name"></strong>.
+      <button id="leave" class="link" type="button">Back to the documentation</button></p>
+    <button id="open-upload" class="link" type="button">Ask about your own document</button>
     <button id="forget" class="link" type="button" hidden>Change the access key</button>
+  </form>
+  <form id="upload" hidden>
+    <p>Your file is kept in memory only and deleted at midnight UTC, or sooner if
+    the service restarts. Its text is sent to Cloudflare to be processed.
+    <strong>Don't upload personal or confidential information.</strong></p>
+    <input id="file" type="file" required aria-label="Document"
+      accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown">
+    <p>PDF with text, .txt or .md, up to 2 MB.</p>
+    <button id="send" class="main" type="submit">Upload</button>
+    <button id="cancel" class="link" type="button">Cancel</button>
+    <p id="upload-status" role="status"></p>
   </form>
   <p class="credits">Documentation by its authors: FastAPI, Pydantic and pytest
   (MIT), uv (MIT or Apache-2.0), Redis (CC BY-NC-SA 4.0); converted and
@@ -269,11 +288,103 @@ function addTurn(question) {
   return { turn, status, asked };
 }
 
+// What a refused key leads to, and what to tell about it.
+function refuseKey(key, again) {
+  keep("");
+  byId("key").value = "";
+  if (invited && key !== invited) {
+    byId("key").value = invited;
+    showKey(true);
+    return `The stored key was refused. ${again} again to use the one in your link.`;
+  }
+  showKey(false);
+  return key ? "That access key is not right." : "Enter the access key.";
+}
+
+function acceptKey(key) {
+  if (!key) return;
+  keep(key);
+  byId("key").value = key;
+  showKey(true);
+}
+
+const isKey = (key) => /^[ -~]*$/.test(key);
+const badKey = "That access key has characters a key cannot have. Type it again.";
+
+// The uploaded document questions are about, for as long as this tab is open.
+let about = null;
+
+function askAbout(uploaded) {
+  about = uploaded;
+  try {
+    if (about) sessionStorage.setItem("rag-upload", JSON.stringify(about));
+    else sessionStorage.removeItem("rag-upload");
+  } catch { /* Private browsing: a reload forgets it. */ }
+  byId("about").hidden = !about;
+  byId("open-upload").hidden = Boolean(about);
+  byId("about-name").textContent = about ? about.name : "";
+  byId("question").placeholder =
+    about ? "Ask about your document" : "Ask about the documentation";
+}
+
+function showUpload(open) {
+  byId("upload").hidden = !open;
+  byId("form").hidden = open;
+  byId("upload-status").textContent = "";
+}
+
+async function upload(event) {
+  event.preventDefault();
+  const [file] = byId("file").files;
+  if (!file || byId("send").disabled) return;
+  const say = (text, wrong) => {
+    byId("upload-status").textContent = text;
+    byId("upload-status").className = wrong ? "error" : "";
+  };
+  if (file.size > 2 * 1024 * 1024) return say("The file is over 2 MB.", true);
+  const key = byId("key").value.trim() || read();
+  // The key's field is in the other form.
+  const back = (text) => { showUpload(false); alert(text); };
+  if (!isKey(key)) {
+    keep("");
+    showKey(false);
+    return back(badKey);
+  }
+  byId("send").disabled = true;
+  byId("cancel").disabled = true;
+  say("Reading the document. It can take a minute or two.");
+  try {
+    const headers = { "Content-Type": "application/octet-stream" };
+    if (key) headers["X-API-Key"] = key;
+    const response = await fetch("/uploads", { method: "POST", headers, body: file });
+    const body = await response.json().catch(() => ({}));
+    if (response.status === 401) back(refuseKey(key, "Upload"));
+    else if (response.status === 404 && !body.code) {
+      say("This service does not take documents.", true);
+    }
+    else if (!response.ok) say(body.detail || "The document could not be read.", true);
+    else {
+      acceptKey(key);
+      askAbout({ id: body.upload_id, name: file.name });
+      byId("file").value = "";
+      showUpload(false);
+      byId("examples").hidden = true;
+      byId("question").focus();
+    }
+  } catch {
+    say("The service could not be reached. Try again.", true);
+  } finally {
+    byId("send").disabled = false;
+    byId("cancel").disabled = false;
+  }
+}
+
 async function ask(event) {
   event.preventDefault();
   const question = byId("question").value.trim();
   if (!question || byId("ask").disabled) return;
   const key = byId("key").value.trim() || read();
+  const asking = about;
   const { turn, status, asked } = addTurn(question);
   // A refused question goes back to the box, to be sent again.
   const fail = (text) => {
@@ -285,10 +396,10 @@ async function ask(event) {
     status.style.scrollMarginBottom = document.querySelector("footer").offsetHeight + "px";
     status.scrollIntoView({ block: "nearest" });
   };
-  if (!/^[ -~]*$/.test(key)) {
+  if (!isKey(key)) {
     keep("");
     showKey(false);
-    fail("That access key has characters a key cannot have. Type it again.");
+    fail(badKey);
     return;
   }
   byId("question").value = "";
@@ -301,33 +412,25 @@ async function ask(event) {
     const headers = { "Content-Type": "application/json" };
     if (key) headers["X-API-Key"] = key;
     const response = await fetch("/query", {
-      method: "POST", headers, body: JSON.stringify({ question }),
+      method: "POST", headers,
+      body: JSON.stringify(asking ? { question, upload_id: asking.id } : { question }),
     });
     const body = await response.json().catch(() => ({}));
     clearTimeout(slow);
     if (response.status === 401) {
-      keep("");
-      byId("key").value = "";
-      if (invited && key !== invited) {
-        byId("key").value = invited;
-        showKey(true);
-        fail("The stored key was refused. Ask again to use the one in your link.");
-      } else {
-        showKey(false);
-        fail(key ? "That access key is not right." : "Enter the access key.");
-      }
+      fail(refuseKey(key, "Ask"));
+    } else if (body.code === "upload_not_found") {
+      askAbout(null);
+      fail(body.detail);
     } else if (!response.ok) {
       fail(body.detail || "The service could not answer. Try again later.");
     } else {
-      if (key) {
-        keep(key);
-        byId("key").value = key;
-        showKey(true);
-      }
+      acceptKey(key);
       const answer = element("div", "");
       answer.className = "answer";
       showAnswer(answer, body.answer);
       status.replaceWith(answer);
+      if (asking) body.sources.forEach((source) => { source.source_library = asking.name; });
       showSources(turn, body.sources, body.answer);
       asked.scrollIntoView({ block: "start", behavior: "smooth" });
     }
@@ -341,6 +444,10 @@ async function ask(event) {
 
 byId("form").addEventListener("submit", ask);
 byId("question").addEventListener("input", fit);
+byId("upload").addEventListener("submit", upload);
+byId("open-upload").addEventListener("click", () => showUpload(true));
+byId("cancel").addEventListener("click", () => showUpload(false));
+byId("leave").addEventListener("click", () => askAbout(null));
 // With a keyboard, Enter sends and Shift+Enter starts a line. A touch keyboard's
 // Enter starts a line: there the button sends.
 byId("question").addEventListener("keydown", (event) => {
@@ -394,6 +501,7 @@ async function showCorpus() {
   byId("corpus").hidden = false;
 }
 
+try { askAbout(JSON.parse(sessionStorage.getItem("rag-upload"))); } catch { askAbout(null); }
 showCorpus().catch(() => {});
 addEventListener("hashchange", takeInvite);
 showKey(Boolean(read()));
