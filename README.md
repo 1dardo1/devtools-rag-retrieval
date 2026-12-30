@@ -83,10 +83,11 @@ would acknowledge documents that the deployed index never gets.
 ### On Render
 
 `render.yaml` describes a free web service in Frankfurt that deploys `main` once
-its checks pass (ADR 0011). Render asks for `QUERY_COLLECTION_ID`,
-`CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `QDRANT_URL` and
-`QDRANT_API_KEY`; none of them is in the repository. The demonstration is the
-`/docs` page.
+its checks pass (ADR 0011). Its secrets are `QUERY_COLLECTION_ID`,
+`CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `QDRANT_URL`, `QDRANT_API_KEY`
+and `QUERY_API_KEY`; none of them is in the repository. Render asks for them when
+the Blueprint is created; one added later is set by hand in the service's
+Environment tab. The demonstration is the page at `/`; `/docs` describes the API.
 
 **The service sleeps after 15 minutes without traffic and takes about a minute to
 wake.** The free plan's 750 hours a month are per workspace, shared with

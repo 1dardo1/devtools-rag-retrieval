@@ -116,6 +116,12 @@ async function ask(event) {
   const question = byId("question").value.trim();
   if (!question) return;
   const key = byId("key").value.trim() || read();
+  if (!/^[ -~]*$/.test(key)) {
+    keep("");
+    showKey(false);
+    say("That access key has characters a key cannot have. Type it again.", true);
+    return;
+  }
   byId("answer").replaceChildren();
   byId("sources").replaceChildren();
   byId("sources-title").hidden = true;

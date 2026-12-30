@@ -60,7 +60,8 @@ key**. The title's "public" and the rejection of an API key no longer hold.
 
 ## Consequences
 
-**Positive.** Anyone can try the service, it cannot run up a bill on a free plan,
+**Positive.** Anyone with the key can try the service (see the correction), it
+cannot run up a bill on a free plan,
 and the id of the corpus stays private.
 
 **Negative: one abuser can use up everyone's quota**, and the demo then stops
