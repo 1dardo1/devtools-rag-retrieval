@@ -29,6 +29,10 @@ ul.pages { padding-left: 0; list-style: none; overflow-wrap: anywhere;
 code { font-size: .92em; background: #8882; border-radius: .25rem; padding: 0 .2em; }
 summary { cursor: pointer; opacity: .75; font-size: .9rem; }
 /* The question box stays at the foot of the window, over the conversation. */
+.example { display: block; width: 100%; text-align: left; margin: .5rem 0;
+  padding: .65rem .9rem; border: 1px solid var(--line); border-radius: .75rem;
+  background: none; color: inherit; }
+.credits { margin: .4rem 0 0; font-size: .7rem; opacity: .6; }
 footer { position: sticky; bottom: 0; background: Canvas; padding: .5rem 0;
   padding-bottom: calc(.75rem + env(safe-area-inset-bottom)); }
 textarea, input, button { font: inherit; }
@@ -55,7 +59,14 @@ button.link { background: none; color: inherit; text-decoration: underline;
   documentation that was loaded. Each question is answered on its own. Answers can
   be wrong: check the sources.</p>
 </header>
-<main id="chat" aria-live="polite"></main>
+<main id="chat" aria-live="polite">
+  <div id="examples">
+    <p>Try one of these:</p>
+    <button type="button" class="example">How do I write a field validator in Pydantic?</button>
+    <button type="button" class="example">How do I run a command with a different httpx version using uv?</button>
+    <button type="button" class="example">How do I use a dependency with yield in FastAPI?</button>
+  </div>
+</main>
 <footer>
   <form id="form">
     <div id="key-row">
@@ -69,6 +80,9 @@ button.link { background: none; color: inherit; text-decoration: underline;
     </div>
     <button id="forget" class="link" type="button" hidden>Change the access key</button>
   </form>
+  <p class="credits">Documentation by its authors: FastAPI, Pydantic and pytest
+  (MIT), uv (MIT or Apache-2.0), Redis (CC BY-NC-SA 4.0); converted and
+  shortened.</p>
 </footer>
 <script>
 "use strict";
@@ -245,6 +259,7 @@ function addTurn(question) {
   const status = element("p", "Thinking…");
   status.className = "status";
   turn.append(asked, status);
+  byId("examples").hidden = true;
   byId("chat").append(turn);
   asked.scrollIntoView({ block: "start", behavior: "smooth" });
   return { turn, status, asked };
@@ -329,7 +344,22 @@ byId("forget").addEventListener("click", () => {
   byId("key").value = "";
   showKey(false);
 });
-showKey(Boolean(read()));
+for (const example of document.querySelectorAll(".example")) {
+  example.addEventListener("click", () => {
+    byId("question").value = example.textContent;
+    fit();
+    byId("form").requestSubmit();
+  });
+}
+// A guest's link carries the key after `#`, which the browser never sends to the
+// server. It is kept and taken out of the address bar.
+const invited = new URLSearchParams(location.hash.slice(1)).get("key");
+if (invited) {
+  if (/^[ -~]+$/.test(invited)) keep(invited);
+  byId("key").value = invited;
+  history.replaceState(null, "", location.pathname);
+}
+showKey(Boolean(read() || invited));
 </script>
 </body>
 </html>

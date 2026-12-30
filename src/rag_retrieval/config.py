@@ -3,7 +3,7 @@
 from typing import Literal
 from uuid import UUID
 
-from pydantic import SecretStr, field_validator
+from pydantic import SecretStr, ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -41,16 +41,18 @@ class CloudflareSettings(_FromEnvironment):
 
 
 class QuerySettings(_FromEnvironment):
-    """`QUERY_COLLECTION_ID`, `EMBEDDING_PROVIDER` and `QUERY_API_KEY`.
+    """`QUERY_COLLECTION_ID`, `EMBEDDING_PROVIDER` and the two keys.
 
-    ADRs 0007 and 0014. Without a key anyone can ask.
+    ADRs 0007 and 0014. Without `QUERY_API_KEY` anyone can ask.
+    `QUERY_GUEST_KEY` is for people given a link, with a day's limit of its own.
     """
 
     query_collection_id: UUID
     embedding_provider: Literal["cloudflare", "ollama"]
     query_api_key: SecretStr | None = None
+    query_guest_key: SecretStr | None = None
 
-    @field_validator("query_api_key")
+    @field_validator("query_api_key", "query_guest_key")
     @classmethod
     def _usable_in_a_header(cls, key: SecretStr | None) -> SecretStr | None:
         value = "" if key is None else key.get_secret_value().strip()
@@ -60,3 +62,16 @@ class QuerySettings(_FromEnvironment):
             message = "must be printable ASCII"
             raise ValueError(message)
         return SecretStr(value)
+
+    @field_validator("query_guest_key")
+    @classmethod
+    def _beside_an_owner_key(
+        cls, key: SecretStr | None, info: ValidationInfo
+    ) -> SecretStr | None:
+        owner = info.data.get("query_api_key")
+        if key is None:
+            return None
+        if owner is None or owner.get_secret_value() == key.get_secret_value():
+            message = "needs a different QUERY_API_KEY beside it"
+            raise ValueError(message)
+        return key

@@ -14,6 +14,8 @@ from http import HTTPStatus
 
 _PER_MINUTE = 5
 _PER_DAY = 100
+# Of those, how many all guests together may ask.
+_GUESTS_PER_DAY = 20
 _IN_PROGRESS = 2
 _MINUTE = timedelta(minutes=1)
 
@@ -46,13 +48,14 @@ class Limits:
         self._last_minute: deque[datetime] = deque()
         self._day: date | None = None
         self._today = 0
+        self._guests = 0
 
-    def admit(self) -> Refusal | None:
+    def admit(self, *, guest: bool = False) -> Refusal | None:
         """Count a question in, or say why not. `release` follows each `None`."""
         with self._lock:
             now = self._now().astimezone(UTC)
             if now.date() != self._day:
-                self._day, self._today = now.date(), 0
+                self._day, self._today, self._guests = now.date(), 0, 0
             while self._last_minute and now - self._last_minute[0] >= _MINUTE:
                 self._last_minute.popleft()
             if self._in_progress >= _IN_PROGRESS:
@@ -63,12 +66,15 @@ class Limits:
                 )
             if self._today >= _PER_DAY:
                 return _too_many("Today's", seconds_to_midnight(now))
+            if guest and self._guests >= _GUESTS_PER_DAY:
+                return _too_many("Today's guest", seconds_to_midnight(now))
             if len(self._last_minute) >= _PER_MINUTE:
                 wait = self._last_minute[0] + _MINUTE - now
                 return _too_many("This minute's", math.ceil(wait.total_seconds()))
             self._in_progress += 1
             self._last_minute.append(now)
             self._today += 1
+            self._guests += guest
             return None
 
     def release(self) -> None:

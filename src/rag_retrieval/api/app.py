@@ -61,10 +61,12 @@ def create_app(
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
     *,
     api_key: str | None = None,
+    guest_key: str | None = None,
 ) -> FastAPI:
     """Build the API over a use case and the one collection it is asked about.
 
-    With an `api_key`, a question is accepted only with that key.
+    With an `api_key`, a question is accepted only with that key, or with the
+    `guest_key`, which has a day's limit of its own.
     """
     app = FastAPI(title="devtools-rag retrieval")
     app.add_exception_handler(RequestValidationError, _invalid_request)
@@ -85,9 +87,10 @@ def create_app(
         body: QueryRequest, key: Annotated[str | None, Security(_KEY_HEADER)] = None
     ) -> JSONResponse:
         # Before the limits, so that a wrong key spends none of them.
-        if api_key is not None and not _same(key, api_key):
+        guest = guest_key is not None and _same(key, guest_key)
+        if api_key is not None and not guest and not _same(key, api_key):
             return _refused(_WRONG_KEY)
-        refusal = limits.admit()
+        refusal = limits.admit(guest=guest)
         if refusal is not None:
             return _refused(refusal)
         try:

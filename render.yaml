@@ -16,6 +16,8 @@ services:
         sync: false
       - key: QUERY_API_KEY
         sync: false
+      - key: QUERY_GUEST_KEY
+        sync: false
       - key: EMBEDDING_PROVIDER
         value: cloudflare
       - key: CLOUDFLARE_ACCOUNT_ID

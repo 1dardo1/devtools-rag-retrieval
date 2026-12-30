@@ -22,6 +22,10 @@ With `QUERY_API_KEY` set, `POST /query` needs it in the `X-API-Key` header, and
 the page asks for it once and keeps it in the browser. Unset, anyone can ask.
 Use a long random value: nothing limits wrong guesses.
 
+`QUERY_GUEST_KEY`, a second value, is for people you give a link to:
+`https://<service>/#key=<guest key>`. All guests share 20 questions a day.
+Change it to cut the old link off.
+
 `answer` is plain text. An error is `{"code": "...", "detail": "..."}`:
 
 | Status | Code | Meaning |
@@ -55,6 +59,7 @@ allowance has not been observed.
 | `QUERY_COLLECTION_ID` | The one collection questions are asked of |
 | `EMBEDDING_PROVIDER` | `cloudflare` or `ollama` |
 | `QUERY_API_KEY` | What a question has to send in `X-API-Key`; unset, none |
+| `QUERY_GUEST_KEY` | A second key, limited to 20 questions a day |
 | `OLLAMA_URL` | Where Ollama listens; only for `ollama` |
 | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | For the model and the hosted embeddings |
 | `QDRANT_URL`, `QDRANT_API_KEY` | The key only for a cluster |
@@ -85,7 +90,7 @@ would acknowledge documents that the deployed index never gets.
 `render.yaml` describes a free web service in Frankfurt that deploys `main` once
 its checks pass (ADR 0011). Its secrets are `QUERY_COLLECTION_ID`,
 `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `QDRANT_URL`, `QDRANT_API_KEY`
-and `QUERY_API_KEY`; none of them is in the repository. Render asks for them when
+`QUERY_API_KEY` and, for guests, `QUERY_GUEST_KEY`; none of them is in the repository. Render asks for them when
 the Blueprint is created; one added later is set by hand in the service's
 Environment tab. The demonstration is the page at `/`; `/docs` describes the API.
 
