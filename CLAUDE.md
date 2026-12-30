@@ -178,7 +178,7 @@ container.
   both adapters report it as `AnswerUnavailable` with `ALLOWANCE_SPENT`.
 - **39 pages are indexed** (2026-12-30: 34 by consumer run 52739798897, then the
   five introduction pages), and ingestion recorded the results.
-- **Next:** the evaluation with the harder questions, and its figures in the README.
+- **Next:** a proposal for the two misses, 40 (misspelt) and 44 (two pages).
 
 - **Sentry and LLM traces are postponed** (ADR 0015).
 - **The corpus loader and the evaluation are built** (ADR 0016).
@@ -187,8 +187,8 @@ container.
   holds. **The `Load corpus` workflow uploaded 34 pages on 2026-12-30** (run
   52734941539), Qdrant's 6 left out. `evaluation/run.py` needs
   `uv sync --locked --all-groups`. **The `Evaluate` workflow ran on 2026-12-30** (run
-  52770804696): hit@5 27/27, faithfulness 1.00, about 1,700 neurons. Twelve harder
-  questions (33 to 44) were added after it and have not been asked yet.
+  52770804696): hit@5 27/27. With twelve harder questions (33 to 44) it was 37/39
+  (run 52774155892), faithfulness 0.99, about 2,500 neurons; it missed 40 and 44.
   An AI agent checked the answers of its questions against the documentation, and
   Carlos accepted those of 1 to 32 on 2026-12-30 without verifying each himself.
 

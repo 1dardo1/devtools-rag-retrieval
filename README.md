@@ -1,11 +1,14 @@
 # devtools-rag-retrieval
 Retrieval and answering service for a RAG system over developer documentation. Idempotent event consumer, hybrid search on Qdrant, and quantitative evaluation with Ragas.
 
-**Status:** Phase 9 has started. The indexing adapters, the consumer's command
-and the query API exist. A workflow runs the consumer, and the API is described
-for Render at `https://devtools-rag-retrieval.onrender.com`. The
-ingestion service and the event contract live in `devtools-rag-ingestion` and
-`devtools-rag-contracts`.
+**Status:** it runs at https://devtools-rag-retrieval.onrender.com, on free plans
+only; asking needs an access key. New documents are indexed by a workflow run by
+hand. The ingestion service and the event contract live in `devtools-rag-ingestion`
+and `devtools-rag-contracts`.
+
+**Measured on 2026-12-30:** the right pages reached the model for 37 of 39
+questions, in 3.3 seconds per answer (median), at no cost. [What that does and does
+not show](#results).
 
 ## The query API
 
@@ -187,3 +190,40 @@ estimated neurons. A question that got no answer is counted apart, not as a miss
 and a run that retrieved nothing at all says so and fails. The `Evaluate` workflow runs it and shows the report in the
 run's summary. It needs `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`,
 `QDRANT_URL`, `QDRANT_API_KEY` and `QUERY_COLLECTION_ID`.
+
+### Results
+
+[Run 52774155892](https://github.com/1dardo1/devtools-rag-retrieval/actions/runs/52774155892),
+on 2026-12-30, over 39 indexed pages:
+
+| Measure | Value |
+|---|---|
+| Right pages among the five passages (hit@5) | **37 of 39** |
+| on details of the documentation | 27 of 27 |
+| on basic questions | 3 of 3 |
+| on questions in Spanish | 3 of 3 |
+| on misspelt questions | 2 of 3 |
+| on questions that need two pages, both found | 2 of 3 |
+| MRR@5 | 0.92 |
+| Faithfulness to the passages, 0 to 1 | 0.99 |
+| Questions without an answer, declined without inventing one | 5 of 5 |
+| Seconds to answer, median and worst | 3.3 and 25.4 |
+| Estimated neurons for the run, judge included | 2,468 of the 10,000 free each day |
+
+The two misses:
+
+- *"fastapi aply same dependancy to all the rutes"*: the page on global dependencies
+  was not found, and the answer explained how to repeat the dependency instead. Its
+  faithfulness is still 1.00: that measure says an answer follows its passages, not
+  that it is right.
+- *A Redis consumer group that also takes over a crashed consumer's messages*: only
+  the first half was found, and the answer says that the second is missing.
+
+What weakens these figures:
+
+- The corpus is small, and most of its pages were chosen from the questions.
+- The model that writes the answers also judges their faithfulness.
+- There are three questions of each harder kind: enough to show a fault, not to give
+  a rate.
+- An AI agent, not a person, checked the five declined answers and described the two
+  misses.

@@ -78,6 +78,8 @@ passages for all 27 answerable questions, which says more of the questions than 
 the system. Carlos then approved twelve harder ones: basic, in Spanish, misspelt,
 and needing two pages, which count as found only with both. The report counts each
 kind apart. Rejected: tuning the search first, since no change could have shown.
+With them (run 52774155892) it found 37 of 39: it missed one misspelt question and
+one that needs two pages. The README has the figures.
 
 ## Consequences
 
