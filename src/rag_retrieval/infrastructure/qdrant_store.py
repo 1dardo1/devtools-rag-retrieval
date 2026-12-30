@@ -1,5 +1,6 @@
 """The vector store on Qdrant: one collection, hybrid search. ADR 0012."""
 
+import logging
 import re
 from collections.abc import Sequence
 from http import HTTPStatus
@@ -15,6 +16,8 @@ from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedR
 from rag_retrieval.domain.entities import Chunk, IndexedDocument, RetrievedChunk
 from rag_retrieval.domain.errors import AnswerUnavailable, UnavailableReason
 from rag_retrieval.domain.values import DocumentId, DocumentMetadata, Embedding, Query
+
+_log = logging.getLogger(__name__)
 
 _VECTOR = "dense"
 _SIZE = 1024
@@ -160,7 +163,10 @@ class QdrantVectorStore:
     def search(
         self, query: Query, embedding: Embedding, limit: int
     ) -> Sequence[RetrievedChunk]:
-        """Search by meaning and by words, and merge the two by rank."""
+        """Search by meaning and by words, and merge the two by rank.
+
+        An index the consumer has not created yet holds nothing.
+        """
         of_collection = _matching("collection_id", query.collection_id.value)
         by_meaning = models.Prefetch(
             query=list(embedding.values),
@@ -191,8 +197,25 @@ class QdrantVectorStore:
             ResponseHandlingException,
             UnexpectedResponse,
         ) as error:
+            if self._is_missing(error):
+                _log.warning("the vector index does not exist yet")
+                return []
             raise AnswerUnavailable(_reason(error)) from error
         return [_hit(point) for point in response.points]
+
+    def _is_missing(self, error: Exception) -> bool:
+        """Say whether a search failed because there is no collection.
+
+        A `404` alone could be a wrong URL, so the server is asked.
+        """
+        if not isinstance(error, UnexpectedResponse):
+            return False
+        if error.status_code != HTTPStatus.NOT_FOUND:
+            return False
+        try:
+            return not self._client.collection_exists(self._collection)
+        except ResponseHandlingException, UnexpectedResponse:
+            return False
 
 
 def _reason(error: Exception) -> UnavailableReason:

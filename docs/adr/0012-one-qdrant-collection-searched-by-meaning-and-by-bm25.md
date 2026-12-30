@@ -1,7 +1,7 @@
 # 12. One Qdrant collection, searched by meaning and by BM25 merged with RRF
 
 - **Status:** Accepted
-- **Last revised:** 2026-12-29
+- **Last revised:** 2026-12-30
 
 ## Context
 
@@ -47,6 +47,10 @@ Provider facts come from Qdrant's pages consulted that day.
   filtered by `collection_id`, with BM25 statistics computed per collection, and
   returns the first `limit` after RRF.
 - Each consumer run makes one cheap read.
+- The query API creates nothing. A search of a collection that does not exist yet
+  finds nothing, so the answer is that the corpus does not cover the question, and
+  a warning is logged. **Rejected: the API creating it**, which would make its
+  start depend on the cluster and give the read path a write.
 
 ## Consequences
 

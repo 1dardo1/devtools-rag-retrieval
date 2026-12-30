@@ -1,0 +1,28 @@
+# The query API on Render's free plan (ADR 0011). The values marked `sync: false`
+# are entered in Render's dashboard and are never in the repository.
+services:
+  - type: web
+    name: devtools-rag-retrieval
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: free
+    region: frankfurt
+    branch: main
+    autoDeployTrigger: checksPass
+    healthCheckPath: /health
+    envVars:
+      - key: QUERY_COLLECTION_ID
+        sync: false
+      - key: EMBEDDING_PROVIDER
+        value: cloudflare
+      - key: CLOUDFLARE_ACCOUNT_ID
+        sync: false
+      - key: CLOUDFLARE_API_TOKEN
+        sync: false
+      - key: QDRANT_URL
+        sync: false
+      - key: QDRANT_API_KEY
+        sync: false
+      - key: PORT
+        value: 8000

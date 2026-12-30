@@ -1,0 +1,51 @@
+# The query API and a Qdrant, on this machine. The model and the embeddings are
+# Cloudflare's, so the keys come from the environment (or an uncommitted `.env`):
+#
+#   CLOUDFLARE_ACCOUNT_ID=... CLOUDFLARE_API_TOKEN=... docker compose up --wait
+#
+# Qdrant starts empty. The consumer, run outside with
+# `QDRANT_URL=http://127.0.0.1:6333`, is what fills it. **Only ever with a local
+# Redis:** with the production `REDIS_URL` it would acknowledge documents the
+# deployed index never gets.
+services:
+  qdrant:
+    # The version the tests run against.
+    image: qdrant/qdrant:v1.20.4
+    ports:
+      - "127.0.0.1:6333:6333"
+    healthcheck:
+      # The image has no `curl`; `bash` can open the port.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/6333"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+    volumes:
+      - qdrant-data:/qdrant/storage
+
+  app:
+    build: .
+    environment:
+      QDRANT_URL: http://qdrant:6333
+      EMBEDDING_PROVIDER: cloudflare
+      CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID:?set it to your account id}
+      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:?set it to a Workers AI token}
+      # The collection questions are asked of. All zeros holds nothing.
+      QUERY_COLLECTION_ID: ${QUERY_COLLECTION_ID:-00000000-0000-0000-0000-000000000000}
+    ports:
+      # 8001, so that ingestion's Compose stack can keep 8000 beside it.
+      - "127.0.0.1:8001:8000"
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -c
+        - import urllib.request; urllib.request.urlopen("http://127.0.0.1:8000/health").read()
+      interval: 1s
+      timeout: 3s
+      retries: 30
+    depends_on:
+      qdrant:
+        condition: service_healthy
+
+volumes:
+  qdrant-data:
