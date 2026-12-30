@@ -1,7 +1,8 @@
 # Proposal: the LLM adapter and the query endpoint
 
 - **Status:** Approved by Carlos on 2026-12-29, with the recommended answer to every
-  question. Decisions 2, 7 and 8 are recorded in ADR 0014.
+  question. Decisions 2, 7 and 8 are recorded in ADR 0014. Built and deployed. Since
+  corrected in that ADR: a question needs an access key, against decision 7.
 - **Date:** 2026-12-29
 - **Scope:** `ARCHITECTURE.md` Phase 9: the adapter behind `LLMClient` (ADR 0006)
   and a FastAPI query endpoint, to be hosted on Render free (ADR 0011). Deploying

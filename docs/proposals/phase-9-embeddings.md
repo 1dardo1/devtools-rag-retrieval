@@ -1,7 +1,8 @@
 # Proposal: the embedding adapters
 
 - **Status:** Approved by Carlos on 2026-12-29, with the recommended answer to every
-  question. Recorded in ADR 0007.
+  question. Recorded in ADR 0007. Both adapters are built. Cloudflare's is in use;
+  Ollama's has never been run against Ollama, and the two were not compared.
 - **Date:** 2026-12-29
 - **Scope:** `ARCHITECTURE.md` Phase 9: a hosted and a local adapter behind
   `EmbeddingProvider` (ADR 0007). The port and the domain do not change.

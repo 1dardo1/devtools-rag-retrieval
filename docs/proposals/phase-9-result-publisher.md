@@ -1,6 +1,8 @@
 # Proposal: publishing the indexing results
 
 - **Status:** Approved by Carlos on 2026-12-29, with the changes to existing tests.
+  Built and wired: the consumer's command publishes the results, and ingestion records
+  them.
 - **Date:** 2026-12-29
 - **Scope:** `ARCHITECTURE.md` Phase 9: reporting each indexing on
   `documents.indexing` (contracts ADRs 0011 and 0012).
