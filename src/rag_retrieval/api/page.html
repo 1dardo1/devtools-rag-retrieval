@@ -58,6 +58,10 @@ button.link { background: none; color: inherit; text-decoration: underline;
   <p class="note">Questions about the FastAPI, Pydantic, uv, Redis and pytest
   documentation that was loaded. Each question is answered on its own. Answers can
   be wrong: check the sources.</p>
+  <details id="corpus" hidden>
+    <summary id="corpus-total"></summary>
+    <ul id="corpus-list" class="pages"></ul>
+  </details>
 </header>
 <main id="chat" aria-live="polite">
   <div id="examples">
@@ -370,6 +374,27 @@ function takeInvite() {
   showKey(Boolean(read() || invited));
 }
 
+// What the index really holds. Without it the page still works.
+async function showCorpus() {
+  const response = await fetch("/corpus");
+  if (!response.ok) return;
+  const held = await response.json();
+  if (!held.documents) return;
+  byId("corpus-total").textContent =
+    `What it knows: ${held.documents} pages in ${held.passages} passages`;
+  for (const library of held.libraries) {
+    const name = [library.source_library, library.library_version].filter(Boolean).join(" ");
+    const kinds = library.doc_types
+      .map((kind) => `${kind.doc_type.replaceAll("_", " ")} (${kind.documents})`);
+    const entry = element("li", "");
+    entry.append(element("strong", name),
+      `: ${library.documents} pages, ${library.passages} passages. ${kinds.join(", ")}`);
+    byId("corpus-list").append(entry);
+  }
+  byId("corpus").hidden = false;
+}
+
+showCorpus().catch(() => {});
 addEventListener("hashchange", takeInvite);
 showKey(Boolean(read()));
 takeInvite();

@@ -71,6 +71,14 @@ cannot be revoked without closing the owner out too. Costs: whoever sees the
 link can use it, guests can spend the minute's five, and the twenty are counted
 in memory, so a restart starts them again.
 
+## Addition, 2026-12-30: what the index holds
+
+`GET /corpus`, without a key, gives each library's version, pages, passages and
+types of page, and the page shows it. It is read from the index and kept for ten
+minutes, a failure for thirty seconds; nothing else limits it. Rejected: **the list in
+`tools/corpus.json`**, which says what should be loaded, not what is. Cost: every
+passage's metadata is read each time, which is fine for hundreds, not for millions.
+
 ## Consequences
 
 **Positive.** Anyone with the key can try the service (see the correction), it

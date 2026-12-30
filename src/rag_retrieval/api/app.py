@@ -1,4 +1,4 @@
-"""`POST /query`, `GET /health` and the page at `/`. ADR 0014.
+"""`POST /query`, `GET /corpus`, `GET /health` and the page at `/`. ADR 0014.
 
 Endpoints are declared `def` (ADR 0003). The log line of a question never holds
 the question, the answer or the text of an error.
@@ -20,10 +20,12 @@ from fastapi.security import APIKeyHeader
 from starlette.exceptions import HTTPException
 
 from rag_retrieval.api.body_limit import BodyLimit
+from rag_retrieval.api.corpus import corpus_router
 from rag_retrieval.api.limits import Limits, Refusal, seconds_to_midnight
 from rag_retrieval.api.page import PAGE, PAGE_HEADERS
 from rag_retrieval.api.schemas import QueryRequest, QueryResponse, to_response
 from rag_retrieval.application.answer_query import AnswerQuery
+from rag_retrieval.application.describe_corpus import DescribeCorpus
 from rag_retrieval.domain.errors import AnswerUnavailable, UnavailableReason
 from rag_retrieval.domain.values import CollectionId, Query
 from rag_retrieval.observability import collected_fields
@@ -62,17 +64,21 @@ def create_app(
     *,
     api_key: str | None = None,
     guest_key: str | None = None,
+    describe_corpus: DescribeCorpus | None = None,
 ) -> FastAPI:
     """Build the API over a use case and the one collection it is asked about.
 
     With an `api_key`, a question is accepted only with that key, or with the
-    `guest_key`, which has a day's limit of its own.
+    `guest_key`, which has a day's limit of its own. With `describe_corpus`, there
+    is a `GET /corpus`.
     """
     app = FastAPI(title="devtools-rag retrieval")
     app.add_exception_handler(RequestValidationError, _invalid_request)
     app.add_exception_handler(HTTPException, _http_error)
     app.add_middleware(BodyLimit, max_bytes=_MAX_BODY_BYTES)
     limits = Limits(now)
+    if describe_corpus is not None:
+        app.include_router(corpus_router(describe_corpus, collection_id, now))
 
     @app.get("/health")
     def health() -> dict[str, str]:

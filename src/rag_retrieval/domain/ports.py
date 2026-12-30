@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from typing import Protocol
 
 from rag_retrieval.domain.entities import Chunk, IndexedDocument, RetrievedChunk
-from rag_retrieval.domain.values import DocumentId, Embedding, Query
+from rag_retrieval.domain.values import CollectionId, DocumentId, Embedding, Query
 
 
 class DocumentContentSource(Protocol):
@@ -55,6 +55,16 @@ class VectorStore(Protocol):
         self, query: Query, embedding: Embedding, limit: int
     ) -> Sequence[RetrievedChunk]:
         """Return chunks of the query's collection only, best first."""
+
+
+class IndexedCorpus(Protocol):
+    """Says what is held, without searching it."""
+
+    def documents(self, collection_id: CollectionId) -> Sequence[IndexedDocument]:
+        """Return each document of the collection that has a chunk held.
+
+        Its `chunk_count` is of the chunks held.
+        """
 
 
 class IndexingReporter(Protocol):

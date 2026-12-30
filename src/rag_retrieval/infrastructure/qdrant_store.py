@@ -2,9 +2,11 @@
 
 import logging
 import re
+from collections import Counter
 from collections.abc import Sequence
 from http import HTTPStatus
 from ipaddress import ip_address
+from typing import Any
 from urllib.parse import urlsplit
 from uuid import UUID, uuid5
 
@@ -15,13 +17,21 @@ from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedR
 
 from rag_retrieval.domain.entities import Chunk, IndexedDocument, RetrievedChunk
 from rag_retrieval.domain.errors import AnswerUnavailable, UnavailableReason
-from rag_retrieval.domain.values import DocumentId, DocumentMetadata, Embedding, Query
+from rag_retrieval.domain.values import (
+    CollectionId,
+    ContentHash,
+    DocumentId,
+    DocumentMetadata,
+    Embedding,
+    Query,
+)
 
 _log = logging.getLogger(__name__)
 
 _VECTOR = "dense"
 _SIZE = 1024
 _UPSERT_SIZE = 64
+_SCROLL_SIZE = 1000
 # A guess, per search, before the two lists are merged.
 _CANDIDATES = 20
 # What can go in a header: printable ASCII, no spaces.
@@ -93,7 +103,10 @@ def _matching(key: str, value: UUID) -> models.Filter:
 
 
 class QdrantVectorStore:
-    """A `VectorStore` in one Qdrant collection, one point per chunk."""
+    """A `VectorStore` and an `IndexedCorpus` in one Qdrant collection.
+
+    There is one point per chunk.
+    """
 
     def __init__(self, client: QdrantClient, collection: str) -> None:
         """Take the client and the collection's name."""
@@ -203,6 +216,46 @@ class QdrantVectorStore:
             raise AnswerUnavailable(_reason(error)) from error
         return [_hit(point) for point in response.points]
 
+    def documents(self, collection_id: CollectionId) -> Sequence[IndexedDocument]:
+        """Read the metadata of every point, and count each document's.
+
+        The count is of the points held, which a write cut short leaves lower
+        than the number the document has.
+        """
+        held: dict[str, IndexedDocument] = {}
+        counts: Counter[str] = Counter()
+        offset = None
+        while True:
+            try:
+                points, offset = self._client.scroll(
+                    self._collection,
+                    scroll_filter=_matching("collection_id", collection_id.value),
+                    limit=_SCROLL_SIZE,
+                    offset=offset,
+                    with_payload=models.PayloadSelectorExclude(exclude=["text"]),
+                )
+            except (
+                ResourceExhaustedResponse,
+                ResponseHandlingException,
+                UnexpectedResponse,
+            ) as error:
+                if self._is_missing(error):
+                    return []
+                raise AnswerUnavailable(_reason(error)) from error
+            for point in points:
+                payload = point.payload or {}
+                key = payload["document_id"]
+                counts[key] += 1
+                held[key] = IndexedDocument(
+                    DocumentId(UUID(key)),
+                    collection_id,
+                    ContentHash(payload["content_hash"]),
+                    _metadata(payload),
+                    counts[key],
+                )
+            if offset is None:
+                return list(held.values())
+
     def _is_missing(self, error: Exception) -> bool:
         """Say whether a search failed because there is no collection.
 
@@ -261,11 +314,14 @@ def _point(
 def _hit(point: models.ScoredPoint) -> RetrievedChunk:
     payload = point.payload or {}
     document_id = DocumentId(UUID(payload["document_id"]))
-    metadata = DocumentMetadata(
+    chunk = Chunk(document_id, payload["position"], payload["text"])
+    return RetrievedChunk(chunk, _metadata(payload), point.score)
+
+
+def _metadata(payload: dict[str, Any]) -> DocumentMetadata:
+    return DocumentMetadata(
         source_library=payload["source_library"],
         doc_type=payload["doc_type"],
         library_version=payload["library_version"],
         source_url=payload["source_url"],
     )
-    chunk = Chunk(document_id, payload["position"], payload["text"])
-    return RetrievedChunk(chunk, metadata, point.score)
