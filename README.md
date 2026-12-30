@@ -106,3 +106,34 @@ ingestion's `compose.yaml` (`redis://127.0.0.1:6379/0`, with `INGESTION_BASE_URL
 its local API). With the production `REDIS_URL` and a local `QDRANT_URL` it
 would index each document on your machine, report it as indexed and acknowledge
 it: the deployed index would never get it.
+
+## The corpus
+
+`tools/corpus.json` lists 40 documentation pages of FastAPI, Pydantic, Qdrant,
+uv, Redis and pytest, each with its licence, its source and the SHA-256 of its
+text once converted to Markdown. The text itself is not committed.
+`tools/load_corpus.py` fetches, converts and uploads them through ingestion's
+write API. It is a program run by hand, not part of the service.
+
+```
+uv run python tools/load_corpus.py --dry-run
+```
+
+The `Load corpus` workflow runs it with `INGESTION_BASE_URL` and `WRITE_API_KEY`.
+The first run prints the collection's id; give it to every later run. If that id
+was never printed, give a new `collection_name` instead.
+
+Each uploaded document starts, under its title, with its address, its copyright
+notice, a link to its licence and a line saying it was converted and modified.
+
+| Library | Licence of its documentation |
+|---|---|
+| FastAPI, Pydantic, pytest | MIT |
+| uv | MIT or Apache-2.0 |
+| Redis | [CC BY-NC-SA 4.0](https://github.com/redis/docs/blob/main/LICENSE): non-commercial, converted and shortened here |
+| Qdrant | None published. **Left out unless `--include-unlicensed` is given** |
+
+Each uploaded document keeps its page's address in `source_url`. The sites serve
+their latest version, which may be newer than the version recorded: a page whose
+text changed is left out and the run fails. `--pin` records the new text, to be
+reviewed as a change to the manifest.

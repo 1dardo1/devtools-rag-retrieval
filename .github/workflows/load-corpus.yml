@@ -1,0 +1,74 @@
+# Loads the documentation corpus into ingestion, by hand. It runs a program in
+# `tools/`, not the service. Run it first with `dry_run` to see what it would do.
+name: Load corpus
+
+on:
+  workflow_dispatch:
+    inputs:
+      collection_id:
+        description: The corpus collection's id, on every run after the first
+        type: string
+      collection_name:
+        description: A new collection's name, if the default one's id was lost
+        type: string
+      include_unlicensed:
+        description: Also upload pages whose site publishes no licence (Qdrant)
+        type: boolean
+        default: false
+      accept_changes:
+        description: Also upload pages whose text changed since it was pinned
+        type: boolean
+        default: false
+      dry_run:
+        description: Read the pages and upload nothing
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+
+jobs:
+  load:
+    name: Fetch, convert and upload
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: consumer
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+        with:
+          version: "0.12.10"
+
+      - name: Install the locked dependency set
+        run: uv sync --locked
+
+      # The inputs arrive as variables, never pasted into the script.
+      - name: Load the corpus
+        env:
+          INGESTION_BASE_URL: ${{ secrets.INGESTION_BASE_URL }}
+          WRITE_API_KEY: ${{ secrets.WRITE_API_KEY }}
+          COLLECTION_ID: ${{ inputs.collection_id }}
+          COLLECTION_NAME: ${{ inputs.collection_name }}
+          INCLUDE_UNLICENSED: ${{ inputs.include_unlicensed }}
+          ACCEPT_CHANGES: ${{ inputs.accept_changes }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        # `pipefail`: without it `tee`'s success would hide the loader's failure.
+        run: |
+          set -euo pipefail
+          args=()
+          if [ -n "$COLLECTION_ID" ]; then args+=(--collection-id "$COLLECTION_ID"); fi
+          if [ -n "$COLLECTION_NAME" ]; then args+=(--collection-name "$COLLECTION_NAME"); fi
+          if [ "$INCLUDE_UNLICENSED" = true ]; then args+=(--include-unlicensed); fi
+          if [ "$ACCEPT_CHANGES" = true ]; then args+=(--accept-changes); fi
+          if [ "$DRY_RUN" = true ]; then args+=(--dry-run); fi
+          uv run python tools/load_corpus.py "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
