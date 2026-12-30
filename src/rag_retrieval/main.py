@@ -28,7 +28,11 @@ from rag_retrieval.domain.values import CollectionId
 from rag_retrieval.infrastructure.cloudflare_embeddings import CloudflareEmbeddings
 from rag_retrieval.infrastructure.cloudflare_llm import CloudflareLLM
 from rag_retrieval.infrastructure.ollama_embeddings import OllamaEmbeddings
-from rag_retrieval.infrastructure.qdrant_store import QdrantVectorStore, connect_qdrant
+from rag_retrieval.infrastructure.qdrant_store import (
+    QdrantVectorStore,
+    connect_qdrant,
+    index_name,
+)
 from rag_retrieval.observability import configure
 
 # How many passages a question is answered from. A guess.
@@ -90,7 +94,7 @@ def _build() -> FastAPI:
         qdrant.qdrant_url, None if key is None else key.get_secret_value()
     )
     # One index per embedding provider (ADR 0012).
-    store = QdrantVectorStore(client, f"chunks-{query.embedding_provider}-bge-m3")
+    store = QdrantVectorStore(client, index_name(query.embedding_provider))
     answer_query = AnswerQuery(embeddings, store, llm, _PASSAGES)
     return create_app(answer_query, CollectionId(query.query_collection_id))
 

@@ -1,8 +1,8 @@
 # devtools-rag-retrieval
 Retrieval and answering service for a RAG system over developer documentation. Idempotent event consumer, hybrid search on Qdrant, and quantitative evaluation with Ragas.
 
-**Status:** Phase 9 has started. The indexing adapters and the query API exist,
-nothing is deployed, and the consumer's command still refuses to consume. The
+**Status:** Phase 9 has started. The indexing adapters, the consumer's command
+and the query API exist; nothing is deployed and nothing runs the consumer. The
 ingestion service and the event contract live in `devtools-rag-ingestion` and
 `devtools-rag-contracts`.
 
@@ -55,3 +55,15 @@ refusal of a spent allowance has not been observed.
 uv sync --locked
 uv run python -m rag_retrieval.main --port 8000
 ```
+
+## The consumer
+
+`uv run python -m rag_retrieval.consumer --once` drains `documents.events`:
+it fetches each document from ingestion, chunks it, embeds it with Cloudflare,
+indexes it into Qdrant and publishes the result. It exits 0 when the stream is
+drained, 1 if Redis or Qdrant failed or an entry was left pending, and 2 on bad
+configuration.
+
+It needs `REDIS_URL`, `INGESTION_BASE_URL`, `CLOUDFLARE_ACCOUNT_ID`,
+`CLOUDFLARE_API_TOKEN`, `QDRANT_URL` and, for a cluster, `QDRANT_API_KEY`. Every
+document on the stream is embedded, which spends the free allowance.
