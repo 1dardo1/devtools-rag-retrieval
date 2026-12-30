@@ -1,0 +1,58 @@
+# Drain `documents.events` once and exit (ADR 0011).
+#
+# By hand only, from the Actions tab: a schedule is not set yet.
+#
+# Create the environment `consumer`, limited to `main`, with its secrets before
+# this file reaches `main`. A job that names a missing environment creates it
+# with no branch rule, and every run fails for want of the secrets.
+name: Consumer
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# The consumer's name is fixed, so a pending entry belongs to it: two runs must
+# never overlap, and one that is indexing is not cancelled.
+concurrency:
+  group: consumer
+  cancel-in-progress: false
+
+jobs:
+  consumer:
+    name: Run the consumer once
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The environment holds the secrets, limited to `main`.
+    environment: consumer
+
+    steps:
+      - name: Refuse anything but main
+        if: ${{ github.ref != 'refs/heads/main' }}
+        run: |
+          echo "the consumer runs from main only, not from ${GITHUB_REF}" >&2
+          exit 1
+
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+        with:
+          version: "0.12.10"
+
+      - name: Install the locked runtime dependencies
+        run: uv sync --locked --no-dev
+
+      - name: Run the consumer once
+        run: uv run --no-sync python -m rag_retrieval.consumer --once
+        env:
+          REDIS_URL: ${{ secrets.REDIS_URL }}
+          INGESTION_BASE_URL: ${{ secrets.INGESTION_BASE_URL }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          QDRANT_URL: ${{ secrets.QDRANT_URL }}
+          QDRANT_API_KEY: ${{ secrets.QDRANT_API_KEY }}

@@ -2,7 +2,7 @@
 Retrieval and answering service for a RAG system over developer documentation. Idempotent event consumer, hybrid search on Qdrant, and quantitative evaluation with Ragas.
 
 **Status:** Phase 9 has started. The indexing adapters, the consumer's command
-and the query API exist; nothing is deployed and nothing runs the consumer. The
+and the query API exist and nothing is deployed. A workflow runs the consumer. The
 ingestion service and the event contract live in `devtools-rag-ingestion` and
 `devtools-rag-contracts`.
 
@@ -67,6 +67,10 @@ configuration.
 It needs `REDIS_URL`, `INGESTION_BASE_URL`, `CLOUDFLARE_ACCOUNT_ID`,
 `CLOUDFLARE_API_TOKEN`, `QDRANT_URL` and, for a cluster, `QDRANT_API_KEY`. Every
 document on the stream is embedded, which spends the free allowance.
+
+The `Consumer` workflow runs it by hand, from the Actions tab, on `main` only.
+Its job uses the environment `consumer`, and takes those variables from that
+environment's secrets or the repository's. It has no schedule yet (ADR 0011).
 
 **Run it on your machine against a local Redis only**, such as the one in
 ingestion's `compose.yaml` (`redis://127.0.0.1:6379/0`, with `INGESTION_BASE_URL`
