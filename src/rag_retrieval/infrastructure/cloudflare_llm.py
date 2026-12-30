@@ -32,7 +32,8 @@ _API_URL = "https://api.cloudflare.com/client/v4"
 _MODEL = "@cf/google/gemma-4-26b-a4b-it"
 _TIMEOUT_SECONDS = 30.0
 _RETRY_DELAY_SECONDS = 1
-# Far above an answer of 800 tokens. No more than this is read.
+_ANSWER_TOKENS = 800
+# Far above any answer asked for. No more than this is read.
 _MAX_ANSWER_BYTES = 1_000_000
 _NO_CAPACITY = "3040"
 # What can go in a header: printable ASCII, no spaces.
@@ -96,7 +97,14 @@ class CloudflareLLM:
 
         A temporary failure is retried once. Raises `AnswerUnavailable`.
         """
-        data = json.dumps(_request_body(question, passages)).encode()
+        return self.complete(chat_messages(question, passages), _ANSWER_TOKENS)
+
+    def complete(self, messages: list[dict[str, str]], max_tokens: int) -> str:
+        """Return what the model writes after these messages; fails as `answer`.
+
+        Not part of the `LLMClient` port: the evaluation's judge uses it.
+        """
+        data = json.dumps(_request_body(messages, max_tokens)).encode()
         try:
             content = self._post(data)
         except _TemporaryError:
@@ -126,15 +134,13 @@ class CloudflareLLM:
         return content
 
 
-def _request_body(
-    question: str, passages: Sequence[RetrievedChunk]
-) -> dict[str, object]:
+def _request_body(messages: list[dict[str, str]], max_tokens: int) -> dict[str, object]:
     return {
         "model": _MODEL,
-        "messages": chat_messages(question, passages),
+        "messages": messages,
         # The model thinks unless told not to, and thinking is billed as output.
         "chat_template_kwargs": {"enable_thinking": False},
-        "max_completion_tokens": 800,
+        "max_completion_tokens": max_tokens,
         "temperature": 0.2,
         "stream": False,
     }

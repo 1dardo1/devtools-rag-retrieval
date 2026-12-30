@@ -260,3 +260,12 @@ def test_the_token_counts_are_recorded_when_the_provider_gives_them(
     assert llm(server.url).answer("q", [passage("p")]) == "a"
     assert first == {"prompt_tokens": 120, "completion_tokens": 30}
     assert second == {}
+
+
+def test_other_messages_can_be_completed_with_a_longer_answer(server: Server) -> None:
+    llm = CloudflareLLM("acc", _TOKEN, server.url)
+    messages = [{"role": "user", "content": "judge this"}]
+    assert llm.complete(messages, 2000) == "an answer [1]"
+    [request] = server.requests
+    assert request.body["messages"] == messages
+    assert request.body["max_completion_tokens"] == 2000
