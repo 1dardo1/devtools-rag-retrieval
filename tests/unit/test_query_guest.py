@@ -100,3 +100,12 @@ def test_a_guest_key_needs_an_owner_key_that_differs(
         QuerySettings()  # type: ignore[call-arg]
 
     assert refused.value.errors()[0]["loc"] == ("query_guest_key",)
+
+
+def test_a_blank_guest_key_is_no_guest_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("QUERY_COLLECTION_ID", str(uuid.UUID(int=1)))
+    monkeypatch.setenv("EMBEDDING_PROVIDER", "cloudflare")
+    monkeypatch.delenv("QUERY_API_KEY", raising=False)
+    monkeypatch.setenv("QUERY_GUEST_KEY", "   ")
+
+    assert QuerySettings().query_guest_key is None  # type: ignore[call-arg]
