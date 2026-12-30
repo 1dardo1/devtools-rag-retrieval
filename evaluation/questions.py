@@ -1,8 +1,9 @@
 """The evaluation set, and how retrieval is scored against it.
 
 `questions.json` holds the questions. An AI agent wrote their expected answers
-and checked them against the documentation and the running tools. Carlos accepted
-them on 2026-12-30 without verifying each himself.
+and checked them against the documentation and, for 1 to 32, the running tools.
+Carlos accepted those on 2026-12-30 without verifying each himself; 33 to 44, the
+harder ones, came later and no person has verified them.
 """
 
 import json
@@ -22,12 +23,25 @@ class Question:
     answerable: bool
     sources: tuple[str, ...]
     expected: str
+    # What makes it hard; the first 32 are only "detail".
+    kind: str = "detail"
+    # When the answer needs a second page, any of these is that page.
+    also: tuple[str, ...] = ()
 
 
 def load(path: Path) -> list[Question]:
     """Read a set of questions."""
     items = json.loads(path.read_text(encoding="utf-8"))
-    return [Question(**{**item, "sources": tuple(item["sources"])}) for item in items]
+    return [
+        Question(
+            **{
+                **item,
+                "sources": tuple(item["sources"]),
+                "also": tuple(item.get("also", ())),
+            }
+        )
+        for item in items
+    ]
 
 
 def reciprocal_rank(question: Question, retrieved: Sequence[str | None]) -> float:
@@ -38,11 +52,12 @@ def reciprocal_rank(question: Question, retrieved: Sequence[str | None]) -> floa
     """
     pages = list(dict.fromkeys(retrieved))
     for place, page in enumerate(pages, start=1):
-        if page in question.sources:
+        if page in question.sources or page in question.also:
             return 1 / place
     return 0.0
 
 
 def hit(question: Question, retrieved: Sequence[str | None]) -> bool:
-    """Say whether a right page is among those retrieved."""
-    return reciprocal_rank(question, retrieved) > 0
+    """Say whether every page the answer needs is among those retrieved."""
+    needed = [question.sources, question.also] if question.also else [question.sources]
+    return all(any(page in retrieved for page in pages) for pages in needed)

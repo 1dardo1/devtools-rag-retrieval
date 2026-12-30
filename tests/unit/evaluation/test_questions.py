@@ -3,10 +3,28 @@ import pytest
 from questions import QUESTIONS, Question, hit, load, reciprocal_rank
 
 
-def test_the_set_holds_27_answerable_questions_and_5_that_are_not() -> None:
+def test_the_set_holds_39_answerable_questions_and_5_that_are_not() -> None:
     questions = load(QUESTIONS)
-    assert [q.id for q in questions] == list(range(1, 33))
-    assert [q.answerable for q in questions] == [True] * 27 + [False] * 5
+    assert [q.id for q in questions] == list(range(1, 45))
+    assert [q.id for q in questions if not q.answerable] == [28, 29, 30, 31, 32]
+
+
+def test_the_harder_questions_are_three_of_each_kind() -> None:
+    questions = load(QUESTIONS)
+    assert {q.kind for q in questions[:32]} == {"detail"}
+    kinds = ["basic", "Spanish", "misspelt", "two pages"]
+    assert [q.kind for q in questions[32:]] == [k for k in kinds for _ in range(3)]
+    assert [bool(q.also) for q in questions] == [
+        q.kind == "two pages" for q in questions
+    ]
+
+
+def test_a_question_that_needs_two_pages_is_a_hit_only_with_both() -> None:
+    question = Question(1, "q", True, ("a",), "x", also=("b", "c"))
+    assert not hit(question, ["a"])
+    assert not hit(question, ["c", "x"])
+    assert hit(question, ["c", "x", "a"])
+    assert reciprocal_rank(question, ["x", "c"]) == 0.5
 
 
 def test_every_page_an_answer_rests_on_is_in_the_corpus() -> None:
@@ -14,7 +32,7 @@ def test_every_page_an_answer_rests_on_is_in_the_corpus() -> None:
     for question in load(QUESTIONS):
         if question.answerable:
             assert question.sources
-            assert set(question.sources) <= pages
+            assert {*question.sources, *question.also} <= pages
 
 
 def _question(*sources: str) -> Question:
@@ -45,4 +63,4 @@ def test_no_answer_rests_on_a_page_left_out_for_its_licence() -> None:
     loaded = {p.url for p in manifest.pages if manifest.libraries[p.library].reusable}
     for question in load(QUESTIONS):
         if question.answerable:
-            assert set(question.sources) <= loaded, question.id
+            assert {*question.sources, *question.also} <= loaded, question.id
