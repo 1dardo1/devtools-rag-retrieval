@@ -1,5 +1,6 @@
 """What `POST /query` takes and returns."""
 
+from datetime import datetime
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -14,6 +15,8 @@ class QueryRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     question: str = Field(min_length=1, max_length=500)
+    # Of a document from `POST /uploads`, to ask about it alone.
+    upload_id: UUID | None = None
 
 
 class Source(BaseModel):
@@ -25,6 +28,14 @@ class Source(BaseModel):
     library_version: str | None
     doc_type: str
     source_url: str | None
+
+
+class UploadResponse(BaseModel):
+    """What to send to ask about the document, and until when."""
+
+    upload_id: UUID
+    passages: int
+    deleted_at: datetime
 
 
 class QueryResponse(BaseModel):

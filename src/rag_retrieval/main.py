@@ -16,24 +16,29 @@ from fastapi import FastAPI
 from pydantic import ValidationError
 
 from rag_retrieval.api.app import create_app
+from rag_retrieval.api.uploads import Uploads
 from rag_retrieval.application.answer_query import AnswerQuery
 from rag_retrieval.application.describe_corpus import DescribeCorpus
+from rag_retrieval.application.upload_document import UploadDocument
 from rag_retrieval.config import (
     CloudflareSettings,
     OllamaSettings,
     QdrantSettings,
     QuerySettings,
 )
-from rag_retrieval.domain.ports import EmbeddingProvider
+from rag_retrieval.domain.ports import EmbeddingProvider, LLMClient
 from rag_retrieval.domain.values import CollectionId
 from rag_retrieval.infrastructure.cloudflare_embeddings import CloudflareEmbeddings
 from rag_retrieval.infrastructure.cloudflare_llm import CloudflareLLM
+from rag_retrieval.infrastructure.markdown_chunker import MarkdownChunker
+from rag_retrieval.infrastructure.memory_store import MemoryVectorStore
 from rag_retrieval.infrastructure.ollama_embeddings import OllamaEmbeddings
 from rag_retrieval.infrastructure.qdrant_store import (
     QdrantVectorStore,
     connect_qdrant,
     index_name,
 )
+from rag_retrieval.infrastructure.uploaded_file import UploadedFileReader
 from rag_retrieval.observability import configure
 
 # How many passages a question is answered from. A guess.
@@ -107,6 +112,18 @@ def _build() -> FastAPI:
         api_key=None if api_key is None else api_key.get_secret_value(),
         guest_key=None if guest_key is None else guest_key.get_secret_value(),
         describe_corpus=DescribeCorpus(store),
+        # Without a key anyone could spend the allowance on documents (ADR 0017).
+        uploads=None if api_key is None else _uploads(embeddings, llm),
+    )
+
+
+def _uploads(embeddings: EmbeddingProvider, llm: LLMClient) -> Uploads:
+    """Wire what answers about uploaded documents, apart from the corpus."""
+    held = MemoryVectorStore()
+    return Uploads(
+        UploadDocument(UploadedFileReader(), MarkdownChunker(), embeddings, held),
+        AnswerQuery(embeddings, held, llm, _PASSAGES),
+        held,
     )
 
 

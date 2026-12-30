@@ -14,18 +14,26 @@ POST /query   {"question": "How do I write a field validator?"}
 200           {"answer": "... [1]", "sources": [{"number": 1, "document_id": "...",
                "source_library": "pydantic", "library_version": "2.9",
                "doc_type": "guide", "source_url": "https://..."}]}
+POST /uploads a file as the body, to ask about it alone until 00:00 UTC
+201           {"upload_id": "...", "passages": 12, "deleted_at": "..."}
 GET  /health  200, calls no provider
 GET  /corpus  what the index holds, by library; no key, kept for 10 minutes
 GET  /        a page to ask from a browser
 ```
+
+A question with `"upload_id"` is about that document and nothing else. A document
+is a PDF with text, or UTF-8 text or Markdown, of at most 2 MB and 200,000
+characters. Only its text is kept, in memory: it is gone at 00:00 UTC, or sooner if
+the service restarts, which Render's free plan does after 15 idle minutes. Its text
+goes to Cloudflare. Without `QUERY_API_KEY` there is no `POST /uploads` (ADR 0017).
 
 With `QUERY_API_KEY` set, `POST /query` needs it in the `X-API-Key` header, and
 the page asks for it once and keeps it in the browser. Unset, anyone can ask.
 Use a long random value: nothing limits wrong guesses.
 
 `QUERY_GUEST_KEY`, a second value, is for people you give a link to:
-`https://<service>/#key=<guest key>`. All guests share 20 questions a day,
-counted in memory, so a restart starts the count again. Change the key to cut
+`https://<service>/#key=<guest key>`. All guests share 20 questions and 5
+uploads a day, counted in memory, so a restart starts the count again. Change the key to cut
 the old link off. Use letters and numbers only in it: it travels in an address.
 
 `answer` is plain text. An error is `{"code": "...", "detail": "..."}`:
@@ -33,15 +41,21 @@ the old link off. Use letters and numbers only in it: it travels in an address.
 | Status | Code | Meaning |
 |---|---|---|
 | 401 | `invalid_api_key` | No access key, or not the right one |
-| 408 | `request_timeout` | The body did not arrive within 10 seconds |
-| 413 | `request_too_large` | The body is over 4 KB |
+| 404 | `upload_not_found` | The document has been deleted |
+| 408 | `request_timeout` | The body did not arrive within 10 seconds, or 60 for a document |
+| 413 | `request_too_large` | The body is over 4 KB, or 2 MB for a document |
+| 413 | `document_too_long` | Over 200,000 characters, or 400 passages |
+| 415 | `unsupported_document` | Neither a PDF nor UTF-8 text |
+| 422 | `document_without_text` | Empty, or a scanned PDF |
+| 422 | `unreadable_document` | A damaged PDF, or one with a password |
 | 422 | `invalid_request` | Not a question of 1 to 500 characters |
 | 429 | `too_many_questions` | 5 a minute or 100 a day; see `Retry-After` |
+| 429 | `too_many_uploads` | 10 a day, 5 of them by guests |
 | 500 | `internal_error` | A defect |
 | 502 | `provider_error` | A provider could not do its part |
 | 503 | `allowance_spent` | The free allowance is spent until 00:00 UTC |
 | 503 | `temporarily_unavailable` | A provider is unreachable or busy |
-| 503 | `busy` | 2 questions are already being answered |
+| 503 | `busy` | 2 questions are already being answered, or a document being read |
 
 Past about 100 open connections the server answers a plain-text `503`. The limits
 are for the whole service and held in memory (ADR 0014).
