@@ -176,8 +176,8 @@ container.
   both adapters report it as `AnswerUnavailable` with `ALLOWANCE_SPENT`.
 - **The 34 pages were indexed on 2026-12-30** (consumer run 52739798897), and
   ingestion recorded the results.
-- **Next:** Carlos sets `QUERY_GUEST_KEY` on Render; introduction pages in the
-  corpus (proposed, not approved); the evaluation.
+- **Next:** Carlos sets `QUERY_GUEST_KEY` on Render; loading the five
+  introduction pages added to the corpus (45 pages listed); the evaluation.
 
 - **Sentry and LLM traces are postponed** (ADR 0015).
 - **The corpus loader and the evaluation are built** (ADR 0016).

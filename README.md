@@ -123,7 +123,7 @@ it: the deployed index would never get it.
 
 ## The corpus
 
-`tools/corpus.json` lists 40 documentation pages of FastAPI, Pydantic, Qdrant,
+`tools/corpus.json` lists 45 documentation pages of FastAPI, Pydantic, Qdrant,
 uv, Redis and pytest, each with its licence, its source and the SHA-256 of its
 text once converted to Markdown. The text itself is not committed.
 `tools/load_corpus.py` fetches, converts and uploads them through ingestion's

@@ -185,5 +185,6 @@ def _cut(text: str, page: Page) -> str:
 
     end = index(page.stop_before) if page.stop_before else len(lines)
     start = index(page.start_at) if page.start_at else 0
-    title = lines[:2] if start else []
+    titled = start and lines[0].startswith("# ")
+    title = lines[:2] if titled else []
     return "\n".join([*title, *lines[start:end]]).rstrip() + "\n"

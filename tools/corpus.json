@@ -18,6 +18,7 @@
     {"url": "https://fastapi.tiangolo.com/advanced/lifespan/", "library": "fastapi", "doc_type": "how_to", "sha256": "2a91a58c1d729b8989304fa1a77e56e84c9d24c4b263b5d6fde8762657613e1d"},
     {"url": "https://fastapi.tiangolo.com/advanced/strict-content-type/", "library": "fastapi", "doc_type": "how_to", "sha256": "a849f4c116334ad5e286c1d5759f7cc80d0361569e2d3cf4f5e23fa4d6195e9b"},
     {"url": "https://fastapi.tiangolo.com/release-notes/", "library": "fastapi", "doc_type": "release_notes", "start_at": "## 0.170.2", "stop_before": "## 0.120.0", "sha256": "93f1d7d8c81c1fc6abe040547adecc9cd91417950840679d222fd409e5666132"},
+    {"url": "https://fastapi.tiangolo.com/", "library": "fastapi", "doc_type": "explanation", "stop_before": "## Sponsors", "sha256": "22fe611a820d96a9e116ed189aa3a2bc40e93ad034ab39629f4e038ddbdb4457"},
     {"url": "https://pydantic.dev/docs/validation/latest/get-started/migration/", "library": "pydantic", "doc_type": "migration_guide", "sha256": "c1fd928cba44f81bcda065f0ea3db2d1edd858f7a42f82a9a0dc1d6c131ccfea"},
     {"url": "https://pydantic.dev/docs/validation/latest/get-started/version-policy/", "library": "pydantic", "doc_type": "explanation", "sha256": "9d2bb8da460a4ceeb4b605735348cc694d05328ecb585eafa4d359cc0035e00d"},
     {"url": "https://pydantic.dev/docs/validation/latest/concepts/models/", "library": "pydantic", "doc_type": "explanation", "sha256": "977c72c9c4958cd223c7463671bdc92d52f84ec5c44c929d5c23732525f8e888"},
@@ -25,6 +26,7 @@
     {"url": "https://pydantic.dev/docs/validation/latest/concepts/config/", "library": "pydantic", "doc_type": "explanation", "sha256": "d92f93807ed0c09b01f5c5c3c5334e92e91697796f9220fe40bd63f71fa3a3fa"},
     {"url": "https://pydantic.dev/docs/validation/latest/concepts/validators/", "library": "pydantic", "doc_type": "explanation", "sha256": "eb7beef6bb6c5ac380256025d48c63345c84b9b560540fbc43f6740027bcea2e"},
     {"url": "https://pydantic.dev/docs/validation/latest/concepts/type_adapter/", "library": "pydantic", "doc_type": "explanation", "sha256": "fc06b5c1d8cd8c945a87f7a11f324fc674e302301fa477fe292c6f3b7bb0bc80"},
+    {"url": "https://pydantic.dev/docs/validation/latest/get-started/", "library": "pydantic", "doc_type": "explanation", "stop_before": "## Who is using Pydantic?", "sha256": "56a2c06e53bec79c8dfb0b05d24d7c442fc1b5f7f0938e083e908898a90a02fd"},
     {"url": "https://qdrant.tech/documentation/search/search/", "library": "qdrant", "doc_type": "explanation", "sha256": "760727cd00babe34e774050fdee73fa15a4e31344d26ca8269c107c7bad5fc07"},
     {"url": "https://qdrant.tech/documentation/search/hybrid-queries/", "library": "qdrant", "doc_type": "explanation", "sha256": "7ea5cdeae57b790a29c8ecff730980a9224209815c724ee3ed0bc00cc59b7503"},
     {"url": "https://qdrant.tech/documentation/search/filtering/", "library": "qdrant", "doc_type": "explanation", "sha256": "8e1d52fa7be4e1b459ac613c874da3bda79bc2043855b6594ff364b94669b39d"},
@@ -36,17 +38,20 @@
     {"url": "https://docs.astral.sh/uv/concepts/projects/init/", "library": "uv", "doc_type": "explanation", "sha256": "3643cb2d4eb9d87744550b87abd13188c91388b5d02134238b3ba2ed6eba9a27"},
     {"url": "https://docs.astral.sh/uv/concepts/projects/layout/", "library": "uv", "doc_type": "explanation", "sha256": "9cc362ae9c954a7e7fc76cbd3828d8e8d8573514fa5fed4fa94077efb1c7e956"},
     {"url": "https://docs.astral.sh/uv/concepts/projects/run/", "library": "uv", "doc_type": "explanation", "sha256": "351b10df285e905e1206d35ed34ca19d7e1161785c47e24ea7f90ce4fa1dd9fb"},
+    {"url": "https://docs.astral.sh/uv/", "library": "uv", "doc_type": "explanation", "sha256": "87ec03c4fd2ca6e38642f5b2d8a8c4513a4ce27b04ae9e5984ae3e9c809afa0d"},
     {"url": "https://redis.io/docs/latest/commands/xadd/", "library": "redis", "doc_type": "api_reference", "sha256": "a2e8d833c44362c8349ab487eb3d46471c488846907477cfd3e0f96bd26d62e4"},
     {"url": "https://redis.io/docs/latest/commands/xack/", "library": "redis", "doc_type": "api_reference", "sha256": "527fee096b4d6c251942a4778fd0729c66307fb42d22d543f722f58ec6b77d33"},
     {"url": "https://redis.io/docs/latest/commands/xautoclaim/", "library": "redis", "doc_type": "api_reference", "sha256": "9538d8684e9c0aaa70557b687c4da792130cfd3ab71eb2a253f10182f7f3e976"},
     {"url": "https://redis.io/docs/latest/commands/xgroup-create/", "library": "redis", "doc_type": "api_reference", "sha256": "7d8ff6e6fcc1b9eed139fe58155ab73c6fc98f4be0d5c50d19f8e0c2ee3ecae0"},
     {"url": "https://redis.io/docs/latest/commands/xpending/", "library": "redis", "doc_type": "api_reference", "sha256": "7c2de5671781bb4045b064369c63363cc56f9318f8b0bb4ceab1caeed4a75b2f"},
     {"url": "https://redis.io/docs/latest/commands/xreadgroup/", "library": "redis", "doc_type": "api_reference", "sha256": "9c9120e06c8c3e7f97dc37f5437b29a06fea204e706a9976fd7f08954a3802bb"},
+    {"url": "https://redis.io/docs/latest/develop/data-types/streams/", "library": "redis", "doc_type": "explanation", "stop_before": "## Examples", "sha256": "fdd1edea47426013d1b67f8f0c240a2817c022a0a6ceeabf593a9366ce70e674"},
     {"url": "https://docs.pytest.org/en/stable/how-to/assert.html", "library": "pytest", "doc_type": "how_to", "sha256": "b2c0ee0617eaa27ea66fd4eff43c71c039c9f33df6eaf2ebe9aa306643222208"},
     {"url": "https://docs.pytest.org/en/stable/how-to/fixtures.html", "library": "pytest", "doc_type": "how_to", "sha256": "c2ad5d83fc6c482e1a8c9c0517c711d8945ac742262aff3bf764fa329ed2f3c6"},
     {"url": "https://docs.pytest.org/en/stable/how-to/parametrize.html", "library": "pytest", "doc_type": "how_to", "sha256": "506ae53d231b7333fedbd3832a7875b80062eaf23e8d9c75c5fcb276dabd843f"},
     {"url": "https://docs.pytest.org/en/stable/reference/customize.html", "library": "pytest", "doc_type": "reference", "sha256": "c1f9360aca6a87ef4625b32c4776f1ab9f5e3d4b554461ea62c612f286699ad1"},
     {"url": "https://docs.pytest.org/en/stable/explanation/flaky.html", "library": "pytest", "doc_type": "explanation", "sha256": "f44ca1281bc850303d6750f5a5e88c22b27904a5fe8baf74cf4fe35a8550e90d"},
-    {"url": "https://docs.pytest.org/en/stable/changelog.html", "library": "pytest", "doc_type": "changelog", "start_at": "## pytest 9.2.0", "stop_before": "## pytest 8.4.2", "sha256": "f839c70895a1c8cb98e42df8d9f855ea5f70afc2b5b12cac7b3ef8717b77e230"}
+    {"url": "https://docs.pytest.org/en/stable/changelog.html", "library": "pytest", "doc_type": "changelog", "start_at": "## pytest 9.2.0", "stop_before": "## pytest 8.4.2", "sha256": "f839c70895a1c8cb98e42df8d9f855ea5f70afc2b5b12cac7b3ef8717b77e230"},
+    {"url": "https://docs.pytest.org/en/stable/", "library": "pytest", "doc_type": "explanation", "start_at": "# pytest: helps you write better programs", "stop_before": "## Documentation", "sha256": "dd973b907a7062d1ed0149b666011108e3140c694cd5ea39dd7957b0f99b77f4"}
   ]
 }

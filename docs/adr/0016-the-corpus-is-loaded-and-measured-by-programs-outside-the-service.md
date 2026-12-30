@@ -68,6 +68,10 @@ hold it.
 
 Both run from GitHub Actions, by hand, from `main`, with the environment
 `consumer`. The first load, on 2026-12-30 (run 52734941539), uploaded 34 pages.
+Asked "what is Pydantic", the system could not say: the pages were all details.
+So an introduction page of each library but Qdrant was added the same day,
+approved by Carlos. Rejected: letting the model answer from what it knows, which
+leaves the answer without a source. Redis has its Streams introduction only.
 The evaluation has not been run.
 
 ## Consequences
