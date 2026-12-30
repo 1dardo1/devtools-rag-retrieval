@@ -167,5 +167,7 @@ container.
 - **Next:** a first run of the consumer by hand, and Carlos creates the Render
   service.
 
+- **Sentry and LLM traces are postponed** (ADR 0015).
+
 **Keep this section current.** It is the first thing a new session reads, and a
 stale one sends the work in the wrong direction.
