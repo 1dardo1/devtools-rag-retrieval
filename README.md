@@ -67,3 +67,9 @@ configuration.
 It needs `REDIS_URL`, `INGESTION_BASE_URL`, `CLOUDFLARE_ACCOUNT_ID`,
 `CLOUDFLARE_API_TOKEN`, `QDRANT_URL` and, for a cluster, `QDRANT_API_KEY`. Every
 document on the stream is embedded, which spends the free allowance.
+
+**Run it on your machine against a local Redis only**, such as the one in
+ingestion's `compose.yaml` (`redis://127.0.0.1:6379/0`, with `INGESTION_BASE_URL`
+its local API). With the production `REDIS_URL` and a local `QDRANT_URL` it
+would index each document on your machine, report it as indexed and acknowledge
+it: the deployed index would never get it.

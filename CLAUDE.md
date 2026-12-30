@@ -76,10 +76,9 @@ ahead of this one. They are constraints, not choices.
 
 - **Running the consumer**: a schedule. Public uploads to ingestion would spend
   the free Cloudflare allowance until ingestion asks for a write key.
-- **The vector store's index**: an ADR (principle 9), not written yet. Chunking
-  is decided (ADR 0009). The providers are chosen: Cloudflare Workers AI for the
-  LLM (ADR 0006) and the embeddings (ADR 0007), and Qdrant Cloud's free cluster for
-  the vectors (ADR 0008). The project must cost nothing.
+- Chunking (ADR 0009), the providers (ADRs 0006 to 0008: Cloudflare Workers AI
+  for the LLM and the embeddings, a free Qdrant Cloud cluster for the vectors) and
+  the vector store's index (ADR 0012) are decided. The project must cost nothing.
 
 ## Rules specific to this repository
 

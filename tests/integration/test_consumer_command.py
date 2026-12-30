@@ -272,3 +272,26 @@ def test_without_once_the_command_keeps_consuming(
 
     assert main([], _ports()) == 0
     assert ran == [True]
+
+
+def test_every_empty_or_missing_setting_is_named_at_once(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    providers: None,
+) -> None:
+    """A workflow passes a secret that does not exist as an empty value."""
+    for name in ("REDIS_URL", "CLOUDFLARE_API_TOKEN", "QDRANT_URL"):
+        monkeypatch.setenv(name, "")
+    monkeypatch.delenv("INGESTION_BASE_URL")
+
+    assert main(["--once"]) == 2
+
+    [line] = _lines(capsys)
+    assert line["context"] == {
+        "settings": [
+            "REDIS_URL",
+            "INGESTION_BASE_URL",
+            "CLOUDFLARE_API_TOKEN",
+            "QDRANT_URL",
+        ]
+    }

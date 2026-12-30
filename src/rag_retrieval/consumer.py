@@ -15,6 +15,7 @@ import sys
 from collections.abc import Sequence
 
 from pydantic import ValidationError
+from pydantic_settings import BaseSettings
 from redis.exceptions import RedisError
 
 from rag_retrieval.application.index_document import IndexDocument
@@ -61,6 +62,18 @@ def _model_adapters() -> tuple[EmbeddingProvider, VectorStore]:
     return embeddings, store
 
 
+def _missing(needed: Sequence[type[BaseSettings]]) -> list[str]:
+    """Name every setting that is missing or invalid, never its value."""
+    names: list[str] = []
+    for settings in needed:
+        try:
+            settings()
+        except ValidationError as error:
+            # The names only: the error's text repeats the values.
+            names += [str(item["loc"][0]).upper() for item in error.errors()]
+    return names
+
+
 def main(
     argv: Sequence[str] | None = None,
     ports: tuple[EmbeddingProvider, VectorStore, IndexingReporter] | None = None,
@@ -70,6 +83,12 @@ def main(
     parser.add_argument("--once", action="store_true", help="drain the stream and exit")
     once: bool = parser.parse_args(argv).once
     configure()
+    needed: list[type[BaseSettings]] = [Settings]
+    if ports is None:
+        needed += [CloudflareSettings, QdrantSettings]
+    if names := _missing(needed):
+        _log.error("missing or invalid settings", extra={"settings": names})
+        return 2
     try:
         settings = Settings()  # type: ignore[call-arg]
         content = HttpDocumentContentSource(settings.ingestion_base_url)
@@ -77,11 +96,6 @@ def main(
         if ports is None:
             embeddings, store = _model_adapters()
             ports = embeddings, store, RedisIndexingReporter(client)
-    except ValidationError as error:
-        # The names only: the error's text repeats the values.
-        names = [str(item["loc"][0]).upper() for item in error.errors()]
-        _log.error("missing or invalid settings", extra={"settings": names})
-        return 2
     except ValueError:
         _log.error("a URL, account id or key in the settings is not usable")
         return 2
