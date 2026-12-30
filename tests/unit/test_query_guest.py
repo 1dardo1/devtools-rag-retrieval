@@ -109,3 +109,15 @@ def test_a_blank_guest_key_is_no_guest_key(monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setenv("QUERY_GUEST_KEY", "   ")
 
     assert QuerySettings().query_guest_key is None  # type: ignore[call-arg]
+
+
+def test_both_keys_are_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("QUERY_COLLECTION_ID", str(uuid.UUID(int=1)))
+    monkeypatch.setenv("EMBEDDING_PROVIDER", "cloudflare")
+    monkeypatch.setenv("QUERY_API_KEY", _OWNER)
+    monkeypatch.setenv("QUERY_GUEST_KEY", _GUEST)
+
+    settings = QuerySettings()  # type: ignore[call-arg]
+
+    assert settings.query_guest_key is not None
+    assert settings.query_guest_key.get_secret_value() == _GUEST
