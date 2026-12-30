@@ -17,6 +17,16 @@ class DocumentContentSource(Protocol):
         """
 
 
+class DocumentReader(Protocol):
+    """Finds the text in a file someone uploaded."""
+
+    def read(self, content: bytes, enough: int) -> str:
+        """Return the text, or raise `DocumentRefused`.
+
+        It may stop once it has more than `enough` characters.
+        """
+
+
 class Chunker(Protocol):
     """Cuts a document into pieces."""
 
