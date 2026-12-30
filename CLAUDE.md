@@ -75,6 +75,8 @@ ahead of this one. They are constraints, not choices.
 ## Decisions this service waits on
 
 - **A schedule for the consumer** (ADR 0011). Until then it runs by hand.
+- **Qdrant's documentation** has no licence that was found. Its pages are left out
+  of the corpus, which Carlos confirmed on 2026-12-30 (ADR 0016).
 - Chunking (ADR 0009), the providers (ADRs 0006 to 0008: Cloudflare Workers AI
   for the LLM and the embeddings, a free Qdrant Cloud cluster for the vectors) and
   the vector store's index (ADR 0012) are decided. The project must cost nothing.
@@ -96,7 +98,8 @@ ahead of this one. They are constraints, not choices.
 
 **It exists.** Python 3.14, `uv`, `hatchling`, `ruff`, `mypy --strict`, `pytest`
 and `coverage`, at the versions ingestion locks (ADR 0002). Before opening a pull
-request: `uv sync --locked`, `uv run ruff check`, `uv run ruff format --check .`,
+request: `uv sync --locked --all-groups` (without it `ragas` is missing and
+`mypy` and the tests fail), `uv run ruff check`, `uv run ruff format --check .`,
 `uv run mypy`, `uv run coverage run -m pytest`, `uv run coverage report`. Tests
 marked `integration` start a real Redis with `testcontainers` and need a Docker
 daemon; without one, run `-m "not integration"` and pass `--fail-under=0` to the
@@ -144,13 +147,15 @@ container.
   `python -m rag_retrieval.consumer [--once]`, and the publisher of the indexing
   results (`infrastructure/stream_reporter.py`, ADR 0013). **The consumer's
   command is wired** to Cloudflare's embeddings, the Qdrant index
-  `chunks-cloudflare-bge-m3` and the publisher. It has not been run against any of
-  the real services. `.github/workflows/consumer.yml` runs it by hand only,
-  from `main`, with the environment `consumer` (ADR 0011). `XGROUP CREATE`, `XREADGROUP` with `BLOCK`, and `XACK` have not been
-  run with `redis-py` against Upstash.
+  `chunks-cloudflare-bge-m3` and the publisher.
+  `.github/workflows/consumer.yml` runs it by hand only, from `main`, with the
+  environment `consumer` (ADR 0011). **It ran for real on 2026-12-30** (GitHub
+  Actions run 52734671471) and indexed 3 documents, as reported to the session
+  that wrote this; the run was not read from here. `XREADGROUP` with `BLOCK`,
+  which only the continuous mode uses, has not been run against Upstash.
 - **The embedding and vector store proposals are approved** (2026-12-29; ADRs 0007
   and 0012). The Qdrant adapter is built (`infrastructure/qdrant_store.py`),
-  tested against a server and never against a cluster, which does not exist yet.
+  tested against a server; the consumer's run above was its first use of a cluster.
   The Ollama embedding adapter is built and has never been run against Ollama.
 - **The query API is built** (`docs/proposals/phase-9-query.md`, ADR 0014):
   `POST /query` and `GET /health` in `api/`, `CloudflareLLM`, and the command
@@ -164,10 +169,18 @@ container.
   2026-12-30 (GitHub Actions run 52719611147) confirmed the request and answer of
   both Workers AI models. **A spent allowance (429, code 3036) was not observed**;
   both adapters report it as `AnswerUnavailable` with `ALLOWANCE_SPENT`.
-- **Next:** a first run of the consumer by hand, and Carlos creates the Render
-  service.
+- **Next:** ingestion's relay and then the consumer, to index the 34 pages (not
+  reported as done); Carlos creates the Render service; the evaluation last.
 
 - **Sentry and LLM traces are postponed** (ADR 0015).
+- **The corpus loader and the evaluation are built** (ADR 0016).
+  `tools/load_corpus.py` is a program run by hand, **not the service**: it calls
+  ingestion's write API with `WRITE_API_KEY`, which the service never does or
+  holds. **The `Load corpus` workflow uploaded 34 pages on 2026-12-30** (run
+  52734941539), Qdrant's 6 left out. `evaluation/run.py` needs
+  `uv sync --locked --all-groups` and has not been run against the real services.
+  An AI agent checked the answers of its questions against the documentation, and
+  Carlos accepted them on 2026-12-30 without verifying each himself.
 
 **Keep this section current.** It is the first thing a new session reads, and a
 stale one sends the work in the wrong direction.
