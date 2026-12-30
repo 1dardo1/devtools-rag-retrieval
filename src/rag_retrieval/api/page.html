@@ -54,6 +54,16 @@ button.link { background: none; color: inherit; text-decoration: underline;
   margin-top: .5rem; }
 #upload p.error { color: #dc2626; }
 .about .link { padding: 0; font-size: inherit; }
+/* The upload button: over the question box on a phone, at the side when it fits. */
+.own { margin-bottom: .5rem; }
+.own p { display: none; margin: 0 0 .75rem; font-size: .85rem; opacity: .75; }
+.own button { width: 100%; padding: .5rem .25rem; white-space: nowrap; }
+@media (min-width: 46rem) {
+  body { max-width: 60rem; padding-right: 15rem; }
+  .own { position: fixed; top: 1rem; right: max(1rem, 50vw - 29rem); width: 12.5rem;
+    margin: 0; padding: .9rem; border: 1px solid var(--line); border-radius: .75rem; }
+  .own p { display: block; }
+}
 [hidden] { display: none; }
 </style>
 </head>
@@ -77,6 +87,10 @@ button.link { background: none; color: inherit; text-decoration: underline;
   </div>
 </main>
 <footer>
+  <aside id="own" class="own" aria-label="Your own document">
+    <p>Ask about a document of yours: PDF, text or Markdown.</p>
+    <button id="open-upload" class="main" type="button">Upload a document</button>
+  </aside>
   <form id="form">
     <div id="key-row">
       <input id="key" type="password" autocomplete="off" placeholder="Access key"
@@ -89,7 +103,6 @@ button.link { background: none; color: inherit; text-decoration: underline;
     </div>
     <p id="about" class="about" hidden>Asking only about <strong id="about-name"></strong>.
       <button id="leave" class="link" type="button">Back to the documentation</button></p>
-    <button id="open-upload" class="link" type="button">Ask about your own document</button>
     <button id="forget" class="link" type="button" hidden>Change the access key</button>
   </form>
   <form id="upload" hidden>
@@ -321,7 +334,7 @@ function askAbout(uploaded) {
     else sessionStorage.removeItem("rag-upload");
   } catch { /* Private browsing: a reload forgets it. */ }
   byId("about").hidden = !about;
-  byId("open-upload").hidden = Boolean(about);
+  byId("own").hidden = Boolean(about);
   byId("about-name").textContent = about ? about.name : "";
   byId("question").placeholder =
     about ? "Ask about your document" : "Ask about the documentation";
@@ -330,6 +343,7 @@ function askAbout(uploaded) {
 function showUpload(open) {
   byId("upload").hidden = !open;
   byId("form").hidden = open;
+  byId("own").hidden = open || Boolean(about);
   byId("upload-status").textContent = "";
 }
 
