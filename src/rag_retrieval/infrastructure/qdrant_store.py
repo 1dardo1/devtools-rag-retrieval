@@ -46,6 +46,11 @@ class VectorStoreError(Exception):
     """The collection that exists cannot hold these embeddings."""
 
 
+def index_name(provider: str) -> str:
+    """Name the collection of an embedding provider's vectors (ADR 0012)."""
+    return f"chunks-{provider}-bge-m3"
+
+
 def connect_qdrant(url: str, api_key: str | None) -> QdrantClient:
     """Build the client. It makes no request yet.
 

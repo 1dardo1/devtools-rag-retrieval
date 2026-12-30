@@ -4,37 +4,43 @@ from typing import Literal
 from uuid import UUID
 
 from pydantic import SecretStr
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-class Settings(BaseSettings):
+class _FromEnvironment(BaseSettings):
+    """An empty variable is a missing one: a secret that is not set arrives empty."""
+
+    model_config = SettingsConfigDict(env_ignore_empty=True)
+
+
+class Settings(_FromEnvironment):
     """`REDIS_URL` and `INGESTION_BASE_URL`, both required."""
 
     redis_url: SecretStr
     ingestion_base_url: str
 
 
-class QdrantSettings(BaseSettings):
+class QdrantSettings(_FromEnvironment):
     """`QDRANT_URL`, and `QDRANT_API_KEY` for a cluster. ADR 0012."""
 
     qdrant_url: str
     qdrant_api_key: SecretStr | None = None
 
 
-class OllamaSettings(BaseSettings):
+class OllamaSettings(_FromEnvironment):
     """`OLLAMA_URL`. ADR 0007."""
 
     ollama_url: str
 
 
-class CloudflareSettings(BaseSettings):
+class CloudflareSettings(_FromEnvironment):
     """`CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`. ADRs 0006 and 0007."""
 
     cloudflare_account_id: str
     cloudflare_api_token: SecretStr
 
 
-class QuerySettings(BaseSettings):
+class QuerySettings(_FromEnvironment):
     """`QUERY_COLLECTION_ID` and `EMBEDDING_PROVIDER`. ADRs 0007 and 0014."""
 
     query_collection_id: UUID

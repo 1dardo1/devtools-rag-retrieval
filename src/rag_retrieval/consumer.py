@@ -1,12 +1,12 @@
 """The consumer's command: `python -m rag_retrieval.consumer [--once]`.
 
-The composition root. It wires Redis, the content fetch and the chunker. No
-adapter for `EmbeddingProvider`, `VectorStore` or `IndexingReporter` is wired,
-so whoever calls `main` supplies them, and run as a command it refuses to
-consume.
+The composition root. It wires Redis, the content fetch, the chunker,
+Cloudflare's embeddings, the Qdrant index of that provider and the publisher of
+the results.
 
-Exit status: 0 the stream was drained, 1 Redis failed or `--once` left an entry
-pending, so that a scheduled run shows as failed, 2 bad configuration.
+Exit status: 0 the stream was drained, 1 Redis or the vector store failed or
+`--once` left an entry pending, so that a scheduled run shows as failed, 2 bad
+configuration.
 """
 
 import argparse
@@ -15,21 +15,63 @@ import sys
 from collections.abc import Sequence
 
 from pydantic import ValidationError
+from pydantic_settings import BaseSettings
 from redis.exceptions import RedisError
 
 from rag_retrieval.application.index_document import IndexDocument
-from rag_retrieval.config import Settings
+from rag_retrieval.config import CloudflareSettings, QdrantSettings, Settings
 from rag_retrieval.domain.ports import (
     EmbeddingProvider,
     IndexingReporter,
     VectorStore,
 )
+from rag_retrieval.infrastructure.cloudflare_embeddings import CloudflareEmbeddings
 from rag_retrieval.infrastructure.ingestion_content import HttpDocumentContentSource
 from rag_retrieval.infrastructure.markdown_chunker import MarkdownChunker
+from rag_retrieval.infrastructure.qdrant_store import (
+    QdrantVectorStore,
+    connect_qdrant,
+    index_name,
+)
 from rag_retrieval.infrastructure.stream_consumer import StreamConsumer, connect
+from rag_retrieval.infrastructure.stream_reporter import RedisIndexingReporter
 from rag_retrieval.observability import configure
 
 _log = logging.getLogger("rag_retrieval.consumer")
+
+
+def _model_adapters() -> tuple[EmbeddingProvider, VectorStore]:
+    """Cloudflare's embeddings and their index, created if it is missing.
+
+    Reading the index on every run is what keeps a free cluster in use (ADR 0012).
+    """
+    cloudflare = CloudflareSettings()  # type: ignore[call-arg]
+    qdrant = QdrantSettings()  # type: ignore[call-arg]
+    embeddings = CloudflareEmbeddings(
+        cloudflare.cloudflare_account_id,
+        cloudflare.cloudflare_api_token.get_secret_value(),
+    )
+    key = qdrant.qdrant_api_key
+    store = QdrantVectorStore(
+        connect_qdrant(
+            qdrant.qdrant_url, None if key is None else key.get_secret_value()
+        ),
+        index_name("cloudflare"),
+    )
+    store.ensure_collection()
+    return embeddings, store
+
+
+def _missing(needed: Sequence[type[BaseSettings]]) -> list[str]:
+    """Name every setting that is missing or invalid, never its value."""
+    names: list[str] = []
+    for settings in needed:
+        try:
+            settings()
+        except ValidationError as error:
+            # The names only: the error's text repeats the values.
+            names += [str(item["loc"][0]).upper() for item in error.errors()]
+    return names
 
 
 def main(
@@ -41,23 +83,27 @@ def main(
     parser.add_argument("--once", action="store_true", help="drain the stream and exit")
     once: bool = parser.parse_args(argv).once
     configure()
-    try:
-        settings = Settings()  # type: ignore[call-arg]
-    except ValidationError as error:
-        # The names only: the error's text repeats the values.
-        names = [str(item["loc"][0]).upper() for item in error.errors()]
+    needed: list[type[BaseSettings]] = [Settings]
+    if ports is None:
+        needed += [CloudflareSettings, QdrantSettings]
+    if names := _missing(needed):
         _log.error("missing or invalid settings", extra={"settings": names})
         return 2
-    if ports is None:
-        _log.error("no embedding provider or vector store is wired yet")
-        return 2
-    embeddings, store, reporter = ports
     try:
+        settings = Settings()  # type: ignore[call-arg]
         content = HttpDocumentContentSource(settings.ingestion_base_url)
         client = connect(settings.redis_url.get_secret_value())
+        if ports is None:
+            embeddings, store = _model_adapters()
+            ports = embeddings, store, RedisIndexingReporter(client)
     except ValueError:
-        _log.error("REDIS_URL or INGESTION_BASE_URL is not a usable URL")
+        _log.error("a URL, account id or key in the settings is not usable")
         return 2
+    except Exception as error:
+        # The vector store's: only the class, its text can carry the URL.
+        _log.error("vector store failed", extra={"error": type(error).__name__})
+        return 1
+    embeddings, store, reporter = ports
     index = IndexDocument(content, MarkdownChunker(), embeddings, store)
     with client:
         consumer = StreamConsumer(client, index, reporter)

@@ -62,7 +62,7 @@ ahead of this one. They are constraints, not choices.
   The events are released in contracts `v0.4.0`. Ingestion's consumer is built and
   is a step of its scheduled relay workflow. Retrieval's publisher is built and
   acknowledges the `DocumentIngested` entry only after publishing the result.
-  **It publishes nothing in production**: the command is not wired.
+  **It publishes nothing in production**: nothing runs the command yet.
 - **Delivery is at-least-once, and the consumer must be idempotent** (principle
   7). `document_id` identifies a repeat; **`content_hash` alone does not**,
   because the same content can be stored again under a new `document_id`.
@@ -74,12 +74,11 @@ ahead of this one. They are constraints, not choices.
 
 ## Decisions this service waits on
 
-- **Wiring the consumer command**: provider selection and a schedule. Public uploads
-  to ingestion would spend the free Cloudflare allowance; decide that with it.
-- **The vector store's index**: an ADR (principle 9), not written yet. Chunking
-  is decided (ADR 0009). The providers are chosen: Cloudflare Workers AI for the
-  LLM (ADR 0006) and the embeddings (ADR 0007), and Qdrant Cloud's free cluster for
-  the vectors (ADR 0008). The project must cost nothing.
+- **Running the consumer**: a schedule. Public uploads to ingestion would spend
+  the free Cloudflare allowance until ingestion asks for a write key.
+- Chunking (ADR 0009), the providers (ADRs 0006 to 0008: Cloudflare Workers AI
+  for the LLM and the embeddings, a free Qdrant Cloud cluster for the vectors) and
+  the vector store's index (ADR 0012) are decided. The project must cost nothing.
 
 ## Rules specific to this repository
 
@@ -144,9 +143,9 @@ CI's one job, `Lint, types, tests`, is green on `main`.
   consumer (`infrastructure/stream_consumer.py`, ADR 0010) with its command,
   `python -m rag_retrieval.consumer [--once]`, and the publisher of the indexing
   results (`infrastructure/stream_reporter.py`, ADR 0013). **The consumer's
-  command does not consume when run:** it wires no `EmbeddingProvider`,
-  `VectorStore` or `IndexingReporter`, so it exits 2. There is no scheduled job
-  (ADR 0011). `XGROUP CREATE`, `XREADGROUP` with `BLOCK`, and `XACK` have not been
+  command is wired** to Cloudflare's embeddings, the Qdrant index
+  `chunks-cloudflare-bge-m3` and the publisher. It has not been run against any of
+  the real services, and there is no scheduled job (ADR 0011). `XGROUP CREATE`, `XREADGROUP` with `BLOCK`, and `XACK` have not been
   run with `redis-py` against Upstash.
 - **The embedding and vector store proposals are approved** (2026-12-29; ADRs 0007
   and 0012). The Qdrant adapter is built (`infrastructure/qdrant_store.py`),
@@ -157,11 +156,11 @@ CI's one job, `Lint, types, tests`, is green on `main`.
   `python -m rag_retrieval.main`. **It is not deployed**, and it has not been run
   against Cloudflare.
 - **The Cloudflare embedding adapter is built** and wired into the query API
-  (`EMBEDDING_PROVIDER=cloudflare`), not into the consumer. A real call on
+  (`EMBEDDING_PROVIDER=cloudflare`) and the consumer. A real call on
   2026-12-30 (GitHub Actions run 52719611147) confirmed the request and answer of
   both Workers AI models. **A spent allowance (429, code 3036) was not observed**;
   both adapters report it as `AnswerUnavailable` with `ALLOWANCE_SPENT`.
-- **Next:** wiring the consumer command (see the decisions above).
+- **Next:** the consumer's scheduled workflow (see the decisions above).
 
 **Keep this section current.** It is the first thing a new session reads, and a
 stale one sends the work in the wrong direction.
