@@ -24,7 +24,10 @@ button.link { background: none; color: inherit; text-decoration: underline;
 #answer p { white-space: pre-wrap; overflow-wrap: anywhere; }
 #answer pre { padding: .8rem; border: 1px solid var(--line); border-radius: .5rem;
   overflow-x: auto; }
-#sources { padding-left: 0; list-style: none; overflow-wrap: anywhere; }
+#sources, #others { padding-left: 0; list-style: none; overflow-wrap: anywhere; }
+#answer li { margin: .35rem 0; overflow-wrap: anywhere; }
+code { font-size: .92em; background: #8882; border-radius: .25rem; padding: 0 .2em; }
+summary { cursor: pointer; opacity: .75; }
 [hidden] { display: none; }
 </style>
 </head>
@@ -47,6 +50,10 @@ documentation that was loaded. Answers can be wrong: check the sources.</p>
 <div id="answer"></div>
 <h2 id="sources-title" hidden>Sources</h2>
 <ul id="sources"></ul>
+<details id="others-box" hidden>
+  <summary>Other passages retrieved, not cited</summary>
+  <ul id="others"></ul>
+</details>
 <script>
 "use strict";
 const byId = (id) => document.getElementById(id);
@@ -79,16 +86,100 @@ function element(tag, text) {
   return node;
 }
 
-// What the model wrote is only ever put in the page as text.
-function showAnswer(text) {
-  text.split("```").forEach((part, index) => {
-    const code = index % 2 === 1;
-    const body = code ? part.replace(/^[\w+-]*\n/, "") : part.trim();
-    if (body) byId("answer").append(element(code ? "pre" : "p", body));
+// What the model wrote is only ever put in the page as text: a little Markdown
+// (headings, lists, bold and code) becomes elements, and never a link.
+const item = /^(\s*)([*+-]|\d+[.)])\s+(.*)$/;
+
+function inline(node, text) {
+  text.split(/(```[^`]+```|`[^`]+`|\*\*(?:`[^`]*`|[^*`]|\*(?!\*))+\*\*)/).forEach((part, index) => {
+    if (index % 2 === 0) node.append(part);
+    else if (part.startsWith("`")) {
+      node.append(element("code", part.replace(/^`+|`+$/g, "")));
+    }
+    else {
+      const bold = element("strong", "");
+      inline(bold, part.slice(2, -2));
+      node.append(bold);
+    }
   });
+  return node;
 }
 
-function showSources(sources) {
+function showAnswer(text) {
+  const answer = byId("answer");
+  let lists = [];
+  let paragraph = null;
+  let code = null;
+  for (const raw of text.split(/\r?\n/)) {
+    if (code) {
+      const line = raw;
+      if (/^\s*```/.test(line)) code = null;
+      else {
+        const spaces = line.length - line.trimStart().length;
+        code.node.append(line.slice(Math.min(spaces, code.indent)) + "\n");
+      }
+      continue;
+    }
+    // A fence opens at a line's start or end; text before it is prose.
+    const fence = raw.match(/^([^`]*)```[^`]*$/);
+    const line = fence ? fence[1].trimEnd() : raw;
+    if (!fence || line) prose(line);
+    if (fence) {
+      code = { node: element("pre", ""), indent: line ? 0 : fence[1].length };
+      (lists.length ? lists.at(-1).last : answer).append(code.node);
+      paragraph = null;
+    }
+  }
+
+  function prose(line) {
+    const listed = line.match(item);
+    const heading = line.match(/^#{1,6}\s+(.*)$/);
+    if (listed) {
+      const [, space, mark, rest] = listed;
+      const indent = space.length;
+      const tag = /\d/.test(mark) ? "ol" : "ul";
+      while (lists.length && indent < lists.at(-1).indent) lists.pop();
+      let list = lists.at(-1);
+      if (!list || indent > list.indent || list.node.localName !== tag) {
+        if (list && indent === list.indent) lists.pop();
+        const node = element(tag, "");
+        if (tag === "ol") node.start = parseInt(mark, 10);
+        (lists.length ? lists.at(-1).last : answer).append(node);
+        list = { node, indent, last: null };
+        lists.push(list);
+      }
+      list.last = inline(element("li", ""), rest);
+      list.node.append(list.last);
+      paragraph = null;
+    } else if (!line.trim()) {
+      paragraph = null;
+    } else if (heading) {
+      answer.append(inline(element("h3", ""), heading[1]));
+      lists = [];
+      paragraph = null;
+    } else if (lists.length && /^\s/.test(line)) {
+      inline(lists.at(-1).last, " " + line.trim());
+    } else if (paragraph) {
+      inline(paragraph, "\n" + line);
+    } else {
+      lists = [];
+      paragraph = inline(element("p", ""), line);
+      answer.append(paragraph);
+    }
+  }
+}
+
+// The numbers the answer cites, not those inside its code.
+function cited(text) {
+  const prose = text.replace(/```[\s\S]*?(```|$)|`[^`\n]*`/g, " ");
+  const numbers = new Set();
+  for (const [, list] of prose.matchAll(/\[(\d+(?:\s*,\s*\d+)*)\]/g)) {
+    list.split(",").forEach((number) => numbers.add(Number(number)));
+  }
+  return numbers;
+}
+
+function listPages(list, sources) {
   const pages = new Map();
   for (const source of sources) {
     const name = [source.source_library, source.library_version]
@@ -98,17 +189,29 @@ function showSources(sources) {
     pages.get(page).at.push("[" + source.number + "]");
   }
   for (const { name, url, at } of pages.values()) {
-    const item = element("li", at.join(" ") + " " + name + " ");
+    const entry = element("li", at.join(" ") + " " + name + " ");
     if (url && /^https?:\/\//i.test(url)) {
       const link = element("a", url);
       link.href = url;
       link.target = "_blank";
       link.rel = "noopener noreferrer";
-      item.append(link);
+      entry.append(link);
     }
-    byId("sources").append(item);
+    list.append(entry);
   }
-  byId("sources-title").hidden = pages.size === 0;
+}
+
+// An answer that cites nothing has all its passages listed.
+function showSources(sources, answer) {
+  const numbers = cited(answer);
+  let used = sources.filter((source) => numbers.has(source.number));
+  if (!used.length) used = sources;
+  const rest = sources.filter((source) => !used.includes(source));
+  listPages(byId("sources"), used);
+  listPages(byId("others"), rest);
+  byId("sources-title").hidden = used.length === 0;
+  byId("others-box").hidden = rest.length === 0;
+  byId("others-box").open = false;
 }
 
 async function ask(event) {
@@ -124,7 +227,9 @@ async function ask(event) {
   }
   byId("answer").replaceChildren();
   byId("sources").replaceChildren();
+  byId("others").replaceChildren();
   byId("sources-title").hidden = true;
+  byId("others-box").hidden = true;
   byId("ask").disabled = true;
   say("Thinking…");
   const slow = setTimeout(
@@ -153,7 +258,7 @@ async function ask(event) {
       }
       say("");
       showAnswer(body.answer);
-      showSources(body.sources);
+      showSources(body.sources, body.answer);
     }
   } catch {
     say("The service could not be reached. Try again.", true);
