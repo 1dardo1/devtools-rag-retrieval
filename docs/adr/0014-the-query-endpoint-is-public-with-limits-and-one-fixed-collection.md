@@ -91,6 +91,18 @@ minutes, a failure for thirty seconds; nothing else limits it. Rejected: **the l
 `tools/corpus.json`**, which says what should be loaded, not what is. Cost: every
 passage's metadata is read each time, which is fine for hundreds, not for millions.
 
+## Addition, 2026-12-31: whether the allowance is spent
+
+Carlos asked that the page say when the free allowance is used up and when it renews.
+`GET /allowance`, without a key, answers `spent` and `renews_at`, and the page shows a
+notice before anyone asks. It uses what the last question found out; after ten minutes,
+or after a restart, it embeds one word to find out, at most once in ten minutes.
+Rejected: **a notice only after a refused question**, which nobody sees before asking,
+because the service forgets each time Render puts it to sleep; **reading the account's
+usage from Cloudflare**, which needs a token with more permissions. Costs: one more
+public route, and `renews_at` is what Cloudflare documents, not what was seen (ADR 0006),
+so the page says that it may take longer.
+
 ## Consequences
 
 **Positive.** Anyone with the key can try the service (see the correction), it

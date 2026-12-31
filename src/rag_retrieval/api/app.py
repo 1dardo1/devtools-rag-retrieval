@@ -19,6 +19,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from starlette.exceptions import HTTPException
 
+from rag_retrieval.api.allowance import Allowance, allowance_router
 from rag_retrieval.api.body_limit import BodyLimit, LargerBody
 from rag_retrieval.api.corpus import corpus_router
 from rag_retrieval.api.limits import Limits, Refusal
@@ -41,7 +42,7 @@ from rag_retrieval.api.uploads import (
 )
 from rag_retrieval.application.answer_query import AnswerQuery
 from rag_retrieval.application.describe_corpus import DescribeCorpus
-from rag_retrieval.domain.errors import AnswerUnavailable
+from rag_retrieval.domain.errors import AnswerUnavailable, UnavailableReason
 from rag_retrieval.domain.values import CollectionId, DocumentId, Query
 from rag_retrieval.observability import collected_fields
 
@@ -59,12 +60,14 @@ def create_app(
     guest_key: str | None = None,
     describe_corpus: DescribeCorpus | None = None,
     uploads: Uploads | None = None,
+    probe_allowance: Callable[[], object] | None = None,
 ) -> FastAPI:
     """Build the API over a use case and the one collection it is asked about.
 
     With an `api_key`, a question is accepted only with that key, or with the
     `guest_key`, which has a day's limit of its own. With `describe_corpus`, there
-    is a `GET /corpus`; with `uploads`, which need an `api_key`, a `POST /uploads`.
+    is a `GET /corpus`; with `uploads`, which need an `api_key`, a `POST /uploads`;
+    with `probe_allowance`, a `GET /allowance`.
     """
     if uploads is not None and api_key is None:
         msg = "uploads need an access key"
@@ -93,6 +96,10 @@ def create_app(
     limits = Limits(now)
     if describe_corpus is not None:
         app.include_router(corpus_router(describe_corpus, collection_id, now))
+
+    allowance = Allowance(now, probe_allowance or (lambda: None))
+    if probe_allowance is not None:
+        app.include_router(allowance_router(allowance, now))
 
     @app.get("/health")
     def health() -> dict[str, str]:
@@ -132,10 +139,13 @@ def create_app(
         with collected_fields() as fields:
             try:
                 answer = use_case.execute(query)
+                allowance.record(spent=False)
                 response = to_response(answer)
                 status, content = HTTPStatus.OK, response.model_dump(mode="json")
                 sources = len(response.sources)
             except AnswerUnavailable as error:
+                if error.reason is UnavailableReason.ALLOWANCE_SPENT:
+                    allowance.record(spent=True)
                 refusal = unavailable(error, now())
                 status, content = refusal.status, refusal_body(refusal)
                 failure = {"code": refusal.code}

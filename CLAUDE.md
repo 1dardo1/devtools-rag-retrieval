@@ -125,8 +125,8 @@ https://devtools-rag-retrieval.onrender.com answers from pages submitted to the 
 ingestion service; the consumer in between is started by hand. Phase 13 has not started, though limits,
 two access keys and the fencing of passages came early (ADR 0014).
 
-- **The query API** has `GET /`, `POST /query`, `GET /corpus`, `GET /health` and
-  `POST /uploads` (ADRs 0014 and 0017). `QUERY_API_KEY` and `QUERY_GUEST_KEY` are set
+- **The query API** has `GET /`, `POST /query`, `GET /corpus`, `GET /allowance`,
+  `GET /health` and `POST /uploads` (ADRs 0014 and 0017). `QUERY_API_KEY` and `QUERY_GUEST_KEY` are set
   on Render. The guest key is public on purpose: the portfolio's link carries it.
 - **The corpus** is 39 pages, 982 passages. `tools/corpus.json` lists 45: Qdrant's 6
   are left out, because no licence for them was found (ADR 0016).
