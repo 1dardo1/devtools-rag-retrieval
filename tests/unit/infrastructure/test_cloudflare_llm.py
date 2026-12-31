@@ -168,6 +168,19 @@ def test_a_failure_says_why_there_is_no_answer(
     assert len(server.requests) == attempts
 
 
+def test_a_refusal_is_logged_by_its_numbers(
+    server: Server, caplog: pytest.LogCaptureFixture
+) -> None:
+    server.replies = [Reply(429, b'{"errors": [{"code": 4999, "message": "m"}]}')]
+
+    with pytest.raises(AnswerUnavailable):
+        llm(server.url).answer("q", [passage("p")])
+
+    [record] = caplog.records
+    assert vars(record)["http_status"] == 429
+    assert vars(record)["codes"] == ["4999"]
+
+
 def test_a_refused_connection_is_temporary() -> None:
     with socket.socket() as unused:
         unused.bind(("127.0.0.1", 0))

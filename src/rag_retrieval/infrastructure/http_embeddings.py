@@ -136,6 +136,9 @@ class HttpEmbeddings(ABC):
         """Say whether this refusal means no more today. Only a hosted one can."""
         return False
 
+    def _unreachable(self, error: Exception) -> None:  # noqa: B027  # for a subclass
+        """Take note that no answer came."""
+
     def _embed(
         self, texts: list[str], delays: Sequence[float], timeout: float
     ) -> list[Embedding]:
@@ -166,6 +169,7 @@ class HttpEmbeddings(ABC):
                     raise self._failure(error) from error
         # No connection, a timeout, or a body cut short.
         except (OSError, HTTPException) as error:
+            self._unreachable(error)
             raise _TemporaryError from error
         return content
 

@@ -17,12 +17,15 @@ from urllib.parse import quote
 from rag_retrieval.infrastructure.cloudflare_errors import (
     ALLOWANCE_SPENT,
     internal_codes,
+    log_refusal,
+    log_unreachable,
 )
 from rag_retrieval.infrastructure.http_embeddings import (
     TIMEOUT_SECONDS,
     HttpEmbeddings,
 )
 
+_MODEL = "@cf/baai/bge-m3"
 _API_URL = "https://api.cloudflare.com/client/v4"
 # No more than this of an error's body is read, to find its code.
 _MAX_ERROR_BYTES = 1_000_000
@@ -51,7 +54,7 @@ class CloudflareEmbeddings(HttpEmbeddings):
             msg = "the Cloudflare account id or API token is missing or unusable"
             raise ValueError(msg)
         account = quote(account_id, safe="")
-        url = f"{base_url}/accounts/{account}/ai/run/@cf/baai/bge-m3"
+        url = f"{base_url}/accounts/{account}/ai/run/{_MODEL}"
         headers = {"Authorization": f"Bearer {api_token}"}
         super().__init__(url, headers, timeout, sleep)
 
@@ -65,7 +68,10 @@ class CloudflareEmbeddings(HttpEmbeddings):
         return result.get("data")
 
     def _is_allowance_spent(self, refusal: urllib.error.HTTPError) -> bool:
-        if refusal.code != HTTPStatus.TOO_MANY_REQUESTS:
-            return False
         # The body is only searched for the code, never repeated.
-        return ALLOWANCE_SPENT in internal_codes(refusal.read(_MAX_ERROR_BYTES))
+        codes = internal_codes(refusal.read(_MAX_ERROR_BYTES))
+        log_refusal(_MODEL, refusal.code, codes)
+        return refusal.code == HTTPStatus.TOO_MANY_REQUESTS and ALLOWANCE_SPENT in codes
+
+    def _unreachable(self, error: Exception) -> None:
+        log_unreachable(_MODEL, error)

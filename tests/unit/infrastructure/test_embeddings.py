@@ -446,3 +446,20 @@ def test_a_token_that_cannot_be_a_header_is_refused_without_repeating_it(
 def test_a_url_that_is_not_http_is_refused(url: str) -> None:
     with pytest.raises(ValueError, match="http"):
         OllamaEmbeddings(url)
+
+
+def test_a_refusal_by_cloudflare_is_logged_by_numbers_and_never_by_its_text(
+    server: Server, caplog: pytest.LogCaptureFixture
+) -> None:
+    body = b'{"errors": [{"code": 4999, "message": "hunter2"}, {"code": "hunter2"}]}'
+    server.replies = [Reply(429, body)]
+
+    with pytest.raises(AnswerUnavailable):
+        _make("cloudflare", server.url)([].append).embed_question("q")
+
+    logged = [vars(one) for one in caplog.records]
+    assert [(one["http_status"], one["codes"]) for one in logged] == [
+        (429, ["4999"]),
+        (429, ["4999"]),
+    ]
+    assert "hunter2" not in str(logged)
