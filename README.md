@@ -144,7 +144,7 @@ empty variable counts as a missing one.
 | `OLLAMA_URL` | API | Where Ollama listens; only for `ollama` |
 | `QUERY_API_KEY` | API | What a question has to send in `X-API-Key`; unset, anyone can ask |
 | `QUERY_GUEST_KEY` | API | A second key, limited to 20 questions a day |
-| `REWRITE_QUESTIONS` | API | `true` to search for the model's rewriting of a question too; off by default, and [not measured yet](docs/proposals/question-rewriting.md) |
+| `REWRITE_QUESTIONS` | API | `true` to search for the model's rewriting of a question too; off by default, on in `render.yaml` ([ADR 0018](docs/adr/0018-questions-are-rewritten-before-searching.md)) |
 | `REDIS_URL` | consumer | The Redis that holds `documents.events` |
 | `INGESTION_BASE_URL` | consumer, corpus loader | The ingestion service |
 | `WRITE_API_KEY` | corpus loader | Ingestion's write key. The service never uses it |
@@ -273,39 +273,41 @@ run's summary. It needs `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`,
 
 ### Results
 
-[Run 52774155892](https://github.com/1dardo1/devtools-rag-retrieval/actions/runs/52774155892),
-on 2026-12-30, over 39 indexed pages. Questions 45 to 50 were added after it:
+Two runs on 2026-12-31 over the same 50 questions and 39 indexed pages:
+[one](https://github.com/1dardo1/devtools-rag-retrieval/actions/runs/52868463103)
+searching only for the question, and
+[one](https://github.com/1dardo1/devtools-rag-retrieval/actions/runs/52869698823) that
+also searches for the model's rewriting of it, which is what the service does now
+([ADR 0018](docs/adr/0018-questions-are-rewritten-before-searching.md)). GitHub shows both
+as failed: in the first the judge gave no score for one answer, and in the second one
+rewrite failed. All 50 questions were answered in both.
 
-| Measure | Value |
-|---|---|
-| Right pages among the five passages (hit@5) | **37 of 39** |
-| on details of the documentation | 27 of 27 |
-| on basic questions | 3 of 3 |
-| on questions in Spanish | 3 of 3 |
-| on misspelt questions | 2 of 3 |
-| on questions that need two pages, both found | 2 of 3 |
-| MRR@5 | 0.92 |
-| Faithfulness to the passages, 0 to 1 | 0.99 |
-| Questions without an answer, declined without inventing one | 5 of 5 |
-| Seconds to answer, median and worst | 3.3 and 25.4 |
-| Estimated neurons for the run, judge included | 2,468 of the 10,000 free each day |
+| Measure | Question alone | With rewriting |
+|---|---|---|
+| Right pages among the five passages (hit@5) | 40 of 45 | **42 of 45** |
+| on details of the documentation | 27 of 27 | 27 of 27 |
+| on basic questions | 3 of 3 | 3 of 3 |
+| on questions in Spanish | 3 of 3 | 3 of 3 |
+| on misspelt questions | 4 of 6 | 5 of 6 |
+| on questions that need two pages, both found | 3 of 6 | 4 of 6 |
+| MRR@5 | 0.87 | 0.90 |
+| Faithfulness to the passages, 0 to 1 | 0.99 | 0.99 |
+| Questions without an answer, declined without inventing one | 5 of 5 | 5 of 5 |
+| Seconds to answer, median and worst | 2.1 and 12.2 | 4.0 and 12.6 |
+| Estimated neurons for the run, judge included | 2,885 | 2,862 |
 
-The two misses:
-
-- *"fastapi aply same dependancy to all the rutes"*: the page on global dependencies
-  was not found, and the answer explained how to repeat the dependency instead. Its
-  faithfulness is still 1.00: that measure says an answer follows its passages, not
-  that it is right.
-- *A Redis consumer group that also takes over a crashed consumer's messages*: only
-  the first half was found, and the answer says that the second is missing.
+Still missed: a misspelt question about reading a field from another JSON key (47), and
+two that need two pages, on trimming a Redis stream (48) and on refusing unknown fields in
+a FastAPI endpoint (50).
 
 What weakens these figures:
 
 - The corpus is small, and most of its pages were chosen from the questions.
 - The model that writes the answers also judges their faithfulness.
-- There are three questions of each harder kind: enough to show a fault, not to give
-  a rate.
-- An AI agent, not a person, checked the five declined answers and described the two
+- There are three to six questions of each harder kind, asked once: enough to show a
+  fault, not to give a rate.
+- The two questions that rewriting gained, 40 and 44, are the ones it was designed for.
+- An AI agent, not a person, checked the five declined answers and described the
   misses.
 
 ## Working on it

@@ -1,8 +1,7 @@
 # Proposal: rewrite the question before searching
 
 - **Status:** Approved by Carlos on 2026-12-30, with the recommended answer to every
-  question. Built and switched off. Not measured yet, so step 3 of "Pull requests"
-  is still to come.
+  question. Built, measured on 2026-12-31 and switched on: ADR 0018 has the figures.
 - **Date:** 2026-12-30
 - **Scope:** one new port, one adapter, and a change to `AnswerQuery`. No new
   dependency, no change to the API, the index or the contracts.

@@ -123,12 +123,13 @@ There are two ways to decline:
   [last evaluation](../README.md#results) it declined all five questions that the corpus
   does not answer, as judged by an AI agent.
 
-### A step that is switched off
+### Questions are rewritten first
 
-A misspelt question, or one that asks two things, can miss its page. The service can
-first ask the model to rewrite the question as one or two clean searches, and search for
-those as well. It is built but off until an evaluation shows that it helps.
-[Proposal](proposals/question-rewriting.md)
+A misspelt question, or one that asks two things, can miss its page. So the service
+first asks the model to rewrite the question as one or two clean searches, and searches
+for those as well as for the question itself. If that fails, it searches for the question
+alone. It costs about two seconds.
+[ADR 0018](adr/0018-questions-are-rewritten-before-searching.md)
 
 ## When a document is uploaded
 

@@ -68,9 +68,6 @@ ahead of this one. They are constraints, not choices.
 
 ## Decisions this service waits on
 
-- **Question rewriting: switch it on or remove it.** It is built and off
-  (`REWRITE_QUESTIONS`). Run the `Evaluate` workflow without it and with it, over the
-  50 questions, and apply decision 6 of `docs/proposals/question-rewriting.md`.
 - **A schedule for the consumer** (ADR 0011). Until then a person starts it. **A limit
   on attempts has to be decided first**: an entry that keeps failing is embedded again
   on every run.
@@ -132,15 +129,17 @@ two access keys and the fencing of passages came early (ADR 0014).
   on Render. The guest key is public on purpose: the portfolio's link carries it.
 - **The corpus** is 39 pages, 982 passages. `tools/corpus.json` lists 45: Qdrant's 6
   are left out, because no licence for them was found (ADR 0016).
-- **The last evaluation** (run 52774155892, 2026-12-30, 44 questions) found the right
-  pages for 37 of 39, with a faithfulness of 0.99; it missed 40 and 44. Questions 45
-  to 50 and the rewriting have not been measured. No person has verified the expected
+- **Questions are rewritten before searching** (ADR 0018), on in `render.yaml` with
+  `REWRITE_QUESTIONS`; the default in the code is off.
+- **The last evaluation** (runs 52868463103 and 52869698823, 2026-12-31, 50 questions)
+  found the right pages for 40 of 45 without rewriting and 42 with it, with a
+  faithfulness of 0.99; with it, it misses 47, 48 and 50. No person has verified the expected
   answers: an AI agent checked them, and Carlos accepted 1 to 32 without verifying
   each himself.
 - **CI has three jobs.** `Lint, types, tests` is required by the ruleset of `main`; the
   two that start the image and the Compose stack are not.
 
-**Next:** the two evaluation runs that decide on question rewriting (above).
+**Next:** a limit on the consumer's attempts, and then its schedule (above).
 
 ### Traps
 
@@ -157,7 +156,8 @@ two access keys and the fencing of passages came early (ADR 0014).
 - **Render's firewall refuses some uploads** before they reach the service, with a `403`
   and an HTML page (seen on 2026-12-30 with this repository's README).
 - **Indexing, evaluating and answering share 10,000 free neurons a day.** An evaluation
-  of 44 questions took about 2,500.
+  of 50 questions takes about 2,900. It exits 1, and GitHub shows it red, when the judge
+  gives no score for an answer or a rewrite fails: read the report before repeating it.
 - **The free Qdrant cluster** is suspended after a week without use and deleted after
   four more without being reactivated (ADR 0008).
 - **Nothing fills the Ollama index.** The consumer always writes Cloudflare's,
@@ -165,7 +165,7 @@ two access keys and the fencing of passages came early (ADR 0014).
   the corpus is declined.
 - **Never observed:** the refusal of a spent Cloudflare allowance (429, code 3036); the
   Ollama adapter against a real Ollama; the consumer's continuous mode (`XREADGROUP`
-  with `BLOCK`) against Upstash; the rewriting prompt against the real model.
+  with `BLOCK`) against Upstash.
 
 **Keep this section current.** It is the first thing a new session reads, and a
 stale one sends the work in the wrong direction. History belongs in the ADRs and git.
