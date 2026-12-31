@@ -27,8 +27,8 @@ an uploaded file through the service, step by step.
 ## Try it
 
 Open https://devtools-rag-retrieval.onrender.com. The page shows what the corpus
-holds. Asking needs an access key, which the page asks for once; a guest link carries
-one. After 15 quiet minutes the service sleeps, and the first visit takes about a
+holds. Asking needs an access key, which the page asks for once; the link on
+[Carlos's portfolio](https://1dardo1.github.io/#proyectos) carries a guest one. After 15 quiet minutes the service sleeps, and the first visit takes about a
 minute.
 
 From a terminal:
@@ -85,7 +85,9 @@ Use a long random value: nothing limits wrong guesses.
 `https://<service>/#key=<guest key>`. All guests share 20 questions and 5
 uploads a day, counted in memory, so a restart starts the count again. It is refused
 unless a different `QUERY_API_KEY` is set. Change the key to cut the old link off.
-Use letters and numbers only in it: it travels in an address.
+Use letters and numbers only in it: it travels in an address. On the deployed service
+it is public on purpose, in the portfolio's link (ADR 0014): changing it means
+changing that link too.
 
 Treat `answer` as plain text. An error is `{"code": "...", "detail": "..."}`:
 

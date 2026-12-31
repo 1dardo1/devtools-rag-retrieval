@@ -71,6 +71,18 @@ cannot be revoked without closing the owner out too. Costs: whoever sees the
 link can use it, guests can spend the minute's five, and the twenty are counted
 in memory, so a restart starts them again.
 
+## Addition, 2026-12-30: the guest key is published
+
+Carlos asked that visitors of his portfolio need no key. Its link to this service
+now carries the guest key, so that key is public on purpose and is a plain word,
+not a random value. What protects the service is no longer that few people know it,
+but the guests' own limits: 20 questions and 5 uploads a day. The owner's key stays
+secret. Rejected: **unsetting `QUERY_API_KEY`**, which removes the guests' separate
+limits and turns uploads off; **a page that sends the guest key by itself**, which
+opens the service to everyone who finds the address and needs code. Costs: one
+visitor can spend every guest's day; changing the key on Render breaks the
+portfolio's link until that is changed too.
+
 ## Addition, 2026-12-30: what the index holds
 
 `GET /corpus`, without a key, gives each library's version, pages, passages and
