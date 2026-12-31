@@ -79,11 +79,12 @@ answers `200` with one vector of 1,024 numbers per text in `result.data`, with
 the right pages were found for 42 of 45 questions, and for all 3 in Spanish, too few
 to give a rate.
 
+**Observed on 2026-12-31:** a spent allowance answers `429` with code 4006 (ADR 0006). The
+adapter does not retry it.
+
 **Unverified:**
 
 - A full batch of 32 texts: that call sent two. The consumer has since embedded 982
   passages in batches of up to 32, but how many each call held was not checked.
-- The refusal of a spent allowance (`429`, code 3036, from Cloudflare's errors
-  page). The adapter does not retry it.
 - That `truncate_inputs` and Ollama's `truncate` shorten a long text as read.
 - That the two runtimes give the same vectors.

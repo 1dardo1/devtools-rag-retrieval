@@ -20,7 +20,8 @@ from rag_retrieval.infrastructure.ollama_embeddings import OllamaEmbeddings
 
 TOKEN = "not-a-real-token"  # noqa: S105
 PROVIDERS = ["cloudflare", "ollama"]
-SPENT = b'{"errors":[{"message":"m","code":3036}],"success":false,"result":{}}'
+SPENT = b'{"errors":[{"message":"m","code":4006}],"success":false,"result":{}}'
+SPENT_AS_DOCUMENTED = SPENT.replace(b"4006", b"3036")
 
 
 def vector(first: float) -> list[float]:
@@ -306,8 +307,11 @@ def test_a_cloudflare_answer_that_says_it_failed_raises(server: Server) -> None:
         _make("cloudflare", server.url)().embed_question("q")
 
 
-def test_a_spent_allowance_stops_a_question_at_once(server: Server) -> None:
-    server.replies = [Reply(429, SPENT)]
+@pytest.mark.parametrize("body", [SPENT, SPENT_AS_DOCUMENTED])
+def test_a_spent_allowance_stops_a_question_at_once(
+    server: Server, body: bytes
+) -> None:
+    server.replies = [Reply(429, body)]
     sleeps: list[float] = []
 
     with pytest.raises(AnswerUnavailable) as raised:

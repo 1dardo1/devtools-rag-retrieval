@@ -3,10 +3,16 @@
 import json
 import logging
 
-# A spent daily allowance, with status 429. From the errors page: never observed.
-ALLOWANCE_SPENT = "3036"
+# A spent daily allowance, with status 429. 4006 was seen on 2026-12-31; 3036 is what
+# Cloudflare's errors page says, and was never seen.
+_ALLOWANCE_SPENT = {"3036", "4006"}
 
 _log = logging.getLogger(__name__)
+
+
+def says_allowance_spent(codes: set[str]) -> bool:
+    """Say whether a 429 with these codes means no more for now."""
+    return not _ALLOWANCE_SPENT.isdisjoint(codes)
 
 
 def log_refusal(model: str, status: int, codes: set[str]) -> None:
