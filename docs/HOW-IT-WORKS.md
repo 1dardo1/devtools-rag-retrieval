@@ -74,8 +74,8 @@ sequenceDiagram
    as failed the first time.
    [ADR 0010](adr/0010-the-consumer-acknowledges-after-indexing-and-fetches-content-over-http.md)
 
-The consumer is not always running. A person starts it as a GitHub Actions job, which
-handles what is waiting and stops.
+The consumer is not always running. A Cloudflare Worker starts it every 30 minutes as a
+GitHub Actions job, which handles what is waiting and stops. A person can start it too.
 [ADR 0011](adr/0011-deploy-on-free-plans-and-drain-the-stream-from-github-actions.md)
 
 ## When a question is asked

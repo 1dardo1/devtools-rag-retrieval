@@ -34,8 +34,8 @@ def test_runs_cannot_overlap_and_only_main_reaches_the_secrets() -> None:
     assert "github.ref != 'refs/heads/main'" in text
 
 
-def test_only_a_person_starts_it() -> None:
-    """A schedule is not approved yet (ADR 0011)."""
+def test_it_has_no_schedule_of_its_own() -> None:
+    """A Cloudflare Worker starts it: GitHub drops most schedules (ADR 0011)."""
     text = _WORKFLOW.read_text(encoding="utf-8")
 
     assert "on:\n  workflow_dispatch:\n" in text

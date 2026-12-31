@@ -15,7 +15,7 @@ documents the other half accepts, and answers questions about them.
 | `devtools-rag-retrieval`, this one | Indexes the documents and answers questions |
 
 **It runs at https://devtools-rag-retrieval.onrender.com**, on free plans only. It
-holds 39 pages, in 982 passages. New documents are indexed when a person starts a run.
+holds 39 pages, in 982 passages. New documents are indexed by themselves, usually within an hour.
 
 **Measured on 2026-12-30:** the right pages reached the model for 37 of 39
 questions, in 3.3 seconds per answer (median), at no cost. [What that does and does
@@ -210,8 +210,9 @@ tried again: upload it again for that. One that waits for its next day fails no 
 ([ADR 0010](docs/adr/0010-the-consumer-acknowledges-after-indexing-and-fetches-content-over-http.md)).
 
 The `Consumer` workflow runs it from the Actions tab, on `main` only, with the secrets
-of the environment `consumer`. **Try the waiting ones now** is that option. Nothing
-starts it by itself yet.
+of the environment `consumer`. **Try the waiting ones now** is that option. A
+Cloudflare Worker, kept in ingestion, also starts it every 30 minutes
+([ADR 0011](docs/adr/0011-deploy-on-free-plans-and-drain-the-stream-from-github-actions.md)).
 
 **Run it on your machine against a local Redis only.** With the production `REDIS_URL`
 and a local `QDRANT_URL` it would index each document on your machine, report it as

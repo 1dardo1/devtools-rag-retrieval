@@ -1,7 +1,8 @@
 # Proposal: index new documents without a person
 
-- **Status:** Approved by Carlos on 2026-12-31, the three questions as recommended. The
-  limit is built here (ADR 0010); the trigger and the watchdog's check are not.
+- **Status:** Approved by Carlos on 2026-12-31, the three questions as recommended. **Built,
+  and running since 2026-12-31** (ADRs 0010 and 0011). Upstash refused one command the
+  limit was first built with, so ADR 0010 describes it as it is now.
 - **Date:** 2026-12-31
 - **Scope:** the consumer's retries, one more thing for the Cloudflare trigger to start,
   and one check in ingestion's watchdog. No new service, dependency or contracts

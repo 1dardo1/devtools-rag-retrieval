@@ -111,8 +111,8 @@ and `XACK` work against Upstash through `redis`, over TLS, and the fetch works a
 the deployed ingestion service.
 
 **Upstash counts deliveries as Redis does**: checked in its console on 2026-12-31, with
-`XREADGROUP` and `XPENDING`.
+`XREADGROUP` and `XPENDING`. `XCLAIM` with `JUSTID` too: it kept the count and started the
+wait again.
 
-**Unverified:** `XCLAIM` with `JUSTID` on Upstash. And
-`XREADGROUP` with `BLOCK`, which only the long-running mode uses, has
-not been run against Upstash.
+**Unverified:** `XREADGROUP` with `BLOCK`, which only the long-running mode uses, has not
+been run against Upstash.

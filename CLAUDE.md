@@ -68,10 +68,6 @@ ahead of this one. They are constraints, not choices.
 
 ## Decisions this service waits on
 
-- **Starting the consumer by itself** is approved and not built
-  (`docs/proposals/automatic-indexing.md`): ingestion's Cloudflare trigger will start it
-  every 30 minutes. Until then a person does. The limit on attempts it needed is built
-  (ADR 0010).
 - **Sentry and LLM traces are postponed**, not dropped (ADR 0015).
 
 ## Rules specific to this repository
@@ -122,7 +118,7 @@ them is a proposal of its own.
 **The service runs, and Phases 8 and 9 are done.** Phases 10 and 11 are done except
 Sentry and LLM traces (ADR 0015). For Phase 12, both services are public, and
 https://devtools-rag-retrieval.onrender.com answers from pages submitted to the deployed
-ingestion service; the consumer in between is started by hand. Phase 13 has not started, though limits,
+ingestion service; the consumer in between starts every 30 minutes (ADR 0011). Phase 13 has not started, though limits,
 two access keys and the fencing of passages came early (ADR 0014).
 
 - **The query API** has `GET /`, `POST /query`, `GET /corpus`, `GET /allowance`,
@@ -140,8 +136,10 @@ two access keys and the fencing of passages came early (ADR 0014).
 - **CI has three jobs.** `Lint, types, tests` is required by the ruleset of `main`; the
   two that start the image and the Compose stack are not.
 
-**Next:** in ingestion, the trigger starts this consumer too, and the watchdog checks it
-(above).
+**The consumer starts by itself since 2026-12-31**, at minutes 16 and 46: the Cloudflare
+Worker of `tools/cloudflare-relay-trigger` in ingestion starts `consumer.yml`, and
+ingestion's watchdog opens an issue there if no run succeeds. The first such run was
+52963013346, with nothing to index.
 
 ### Traps
 

@@ -1,6 +1,7 @@
 # Drain `documents.events` once and exit (ADR 0011).
 #
-# By hand only, from the Actions tab: a schedule is not set yet.
+# Started every 30 minutes by the Cloudflare Worker kept in the ingestion repository, and
+# by hand from the Actions tab. It has no schedule of its own: GitHub drops most of them.
 #
 # Create the environment `consumer`, limited to `main`, with its secrets before
 # this file reaches `main`. A job that names a missing environment creates it
