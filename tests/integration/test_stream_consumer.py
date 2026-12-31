@@ -14,12 +14,15 @@ from fakes import (
     ParagraphChunker,
     RecordingReporter,
 )
-from rag_contracts.events import EVENT_TYPE, STREAM_NAME
+from rag_contracts.events import EVENT_TYPE, STREAM_NAME, DocumentIngested
 
 from rag_retrieval.application.index_document import IndexDocument
+from rag_retrieval.domain.errors import AnswerUnavailable, UnavailableReason
 from rag_retrieval.domain.values import DocumentId, DocumentMetadata
+from rag_retrieval.infrastructure import stream_consumer
 from rag_retrieval.infrastructure.stream_consumer import (
     CONSUMER_NAME,
+    DAILY_WAIT_MILLISECONDS,
     GROUP_NAME,
     StreamConsumer,
     connect,
@@ -71,6 +74,26 @@ class Service:
         summary = self.client.xpending(STREAM_NAME, GROUP_NAME)
         assert isinstance(summary, dict)
         return int(summary["pending"])
+
+    def delivered(self, entry_id: bytes, times: int, *, a_day_ago: bool) -> None:
+        """Make Redis believe that the entry was delivered so many times."""
+        self.client.xclaim(
+            STREAM_NAME,
+            GROUP_NAME,
+            CONSUMER_NAME,
+            0,
+            [entry_id],
+            idle=DAILY_WAIT_MILLISECONDS if a_day_ago else 0,
+            retrycount=times,
+            justid=True,
+        )
+
+    def fail_once(self) -> tuple[DocumentId, bytes]:
+        """Leave one entry pending after its first attempt."""
+        document_id, entry_id = self.publish()
+        self.source.failure = RuntimeError()
+        assert self.consumer.run_once()
+        return document_id, entry_id
 
 
 @pytest.fixture
@@ -225,14 +248,243 @@ def test_a_stream_name_that_holds_something_else_is_an_error(service: Service) -
         service.consumer.run_once()
 
 
-def test_the_long_running_mode_backs_off_and_retries(service: Service) -> None:
+def test_after_three_attempts_an_entry_waits_and_fails_no_run(
+    service: Service,
+) -> None:
+    document_id, _ = service.fail_once()
+
+    assert [service.consumer.run_once() for _ in range(4)] == [True, True, False, False]
+
+    assert service.source.fetched == [document_id] * 3
+    assert service.pending() == 1
+
+
+def test_a_waiting_entry_is_tried_again_after_a_day_and_can_succeed(
+    service: Service,
+) -> None:
+    document_id, entry_id = service.fail_once()
+    service.delivered(entry_id, 3, a_day_ago=True)
+    service.source.failure = None
+
+    assert not service.consumer.run_once()
+
+    assert document_id in service.store.documents
+    assert service.pending() == 0
+
+
+def test_a_person_can_have_the_waiting_entries_tried_now(service: Service) -> None:
+    document_id, entry_id = service.fail_once()
+    service.delivered(entry_id, 5, a_day_ago=False)
+    service.source.failure = None
+
+    assert not service.consumer.run_once(retry_waiting=True)
+
+    assert document_id in service.store.documents
+
+
+def test_a_waiting_entry_holds_back_no_other(service: Service) -> None:
+    waiting, entry_id = service.fail_once()
+    due, _ = service.fail_once()
+    service.delivered(entry_id, 3, a_day_ago=False)
+    service.source.failure = None
+
+    assert not service.consumer.run_once()
+
+    assert due in service.store.documents
+    assert waiting not in service.store.documents
+
+
+def test_the_eighth_failure_is_reported_and_the_entry_dropped(
+    service: Service, caplog: pytest.LogCaptureFixture
+) -> None:
+    document_id, entry_id = service.fail_once()
+    service.delivered(entry_id, 6, a_day_ago=True)
+
+    assert service.consumer.run_once()
+    assert service.pending() == 1
+    assert service.reporter.reports == []
+
+    service.delivered(entry_id, 7, a_day_ago=True)
+    assert service.consumer.run_once()
+
+    assert service.pending() == 0
+    assert service.reporter.reports == [(document_id, "gave_up")]
+    assert "gave up on the document" in caplog.messages
+    assert not service.consumer.run_once()
+
+
+def test_an_entry_whose_last_attempt_was_killed_is_dropped_untried(
+    service: Service,
+) -> None:
+    document_id, entry_id = service.fail_once()
+    service.delivered(entry_id, 8, a_day_ago=True)
+
+    assert service.consumer.run_once()
+
+    assert service.source.fetched == [document_id]
+    assert service.reporter.reports == [(document_id, "gave_up")]
+    assert service.pending() == 0
+
+
+def test_giving_up_is_not_done_until_it_is_reported(
+    service: Service, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, entry_id = service.fail_once()
+    service.delivered(entry_id, 7, a_day_ago=True)
+
+    def fail(*_: object) -> None:
+        raise RuntimeError
+
+    monkeypatch.setattr(service.reporter, "failed", fail)
+
+    assert service.consumer.run_once()
+
+    assert service.pending() == 1
+
+
+def test_an_unknown_schema_version_is_never_given_up_on(service: Service) -> None:
+    _, entry_id = service.publish(schema_version=2)
+    service.consumer.run_once()
+    service.delivered(entry_id, 20, a_day_ago=True)
+
+    assert service.consumer.run_once()
+
+    assert service.pending() == 1
+    assert service.reporter.reports == []
+
+
+def test_an_old_entry_is_tried_when_its_schema_version_becomes_known(
+    service: Service, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    document_id, entry_id = service.publish(schema_version=2)
+    service.consumer.run_once()
+    for _ in range(8):
+        service.consumer.run_once(retry_waiting=True)
+
+    # The newer consumer: it can read the entry now.
+    read = stream_consumer._read_event
+
+    def read_both(fields: dict[bytes, bytes]) -> DocumentIngested:
+        body = json.loads(fields[b"payload"]) | {"schema_version": 1}
+        return read(fields | {b"payload": json.dumps(body).encode()})
+
+    monkeypatch.setattr(stream_consumer, "_read_event", read_both)
+    service.delivered(entry_id, 3, a_day_ago=True)
+
+    assert not service.consumer.run_once()
+    assert document_id in service.store.documents
+
+
+def test_an_indexed_document_is_never_reported_as_given_up(
+    service: Service, monkeypatch: pytest.MonkeyPatch
+) -> None:
     document_id, _ = service.publish()
+    with monkeypatch.context() as broken:
+
+        def fail(*_: object) -> None:
+            raise RuntimeError
+
+        broken.setattr(service.reporter, "indexed", fail)
+        for _ in range(12):
+            assert service.consumer.run_once(retry_waiting=True)
+
+    assert not service.consumer.run_once(retry_waiting=True)
+
+    assert service.reporter.reports == [(document_id, None)]
+    assert service.pending() == 0
+
+
+@pytest.mark.parametrize("attempts", [7, 8])
+def test_a_document_indexed_without_a_report_is_reported_as_indexed(
+    service: Service, monkeypatch: pytest.MonkeyPatch, attempts: int
+) -> None:
+    """The last attempt stored it and then failed, or was killed."""
+    document_id, entry_id = service.fail_once()
+    service.source.failure = None
+    service.delivered(entry_id, attempts, a_day_ago=True)
+    store = service.store.store
+
+    def store_and_fail(*args: object) -> None:
+        store(*args)  # type: ignore[arg-type]
+        raise RuntimeError
+
+    if attempts == 7:
+        monkeypatch.setattr(service.store, "store", store_and_fail)
+    else:
+        service.store.documents[document_id] = None  # type: ignore[assignment]
+
+    assert service.consumer.run_once()
+
+    assert service.reporter.reports == [(document_id, None)]
+    assert service.pending() == 0
+
+
+def test_no_document_is_given_up_on_while_the_index_does_not_answer(
+    service: Service, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    document_id, entry_id = service.fail_once()
+    service.source.failure = None
+    service.delivered(entry_id, 7, a_day_ago=True)
+    with monkeypatch.context() as broken:
+
+        def fail(_: DocumentId) -> bool:
+            raise RuntimeError
+
+        broken.setattr(service.store, "contains", fail)
+        assert service.consumer.run_once()
+        # Its count went back to three: it waits for its next day.
+        assert not service.consumer.run_once()
+
+    assert service.reporter.reports == []
+    assert not service.consumer.run_once(retry_waiting=True)
+    assert document_id in service.store.documents
+
+
+def test_an_entry_that_is_gone_when_it_is_read_is_skipped(
+    service: Service, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(service.consumer, "_pending", lambda: [("1-0", 1, 0)])
+
+    assert not service.consumer.run_once()
+
+    assert service.source.fetched == []
+
+
+def test_a_spent_allowance_stops_the_run(service: Service) -> None:
+    first, _ = service.publish()
+    service.publish()
+    service.source.failure = AnswerUnavailable(UnavailableReason.ALLOWANCE_SPENT)
+
+    assert service.consumer.run_once()
+
+    assert service.source.fetched == [first]
+
+
+def test_more_pending_entries_than_a_page_are_all_tried(service: Service) -> None:
     service.source.failure = RuntimeError()
+    published = [service.publish()[0] for _ in range(101)]
+    service.consumer.run_once()
+    service.source.failure = None
+
+    assert not service.consumer.run_once()
+
+    assert set(published) == set(service.store.documents)
+
+
+def test_the_long_running_mode_backs_off_and_retries(
+    service: Service, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every cycle fails, whatever the reason: the waits grow up to a limit."""
+
+    def fail(*_: object, **__: object) -> None:
+        raise redis.ConnectionError
+
+    monkeypatch.setattr(service.client, "xreadgroup", fail)
 
     def sleep(seconds: float) -> None:
         service.sleeps.append(seconds)
         if len(service.sleeps) == 8:
-            service.source.failure = Stop()
+            raise Stop
 
     consumer = StreamConsumer(
         service.client, service.index, service.reporter, sleep=sleep
@@ -242,7 +494,43 @@ def test_the_long_running_mode_backs_off_and_retries(service: Service) -> None:
         consumer.run_forever()
 
     assert service.sleeps == [5, 10, 20, 40, 80, 160, 300, 300]
-    assert service.source.fetched == [document_id] * 9
+
+
+def test_the_long_running_mode_comes_back_to_an_entry_that_waits(
+    service: Service,
+) -> None:
+    document_id, entry_id = service.publish()
+    service.source.failure = RuntimeError()
+    consumer = StreamConsumer(
+        service.client,
+        service.index,
+        service.reporter,
+        sleep=service.sleeps.append,
+        block_milliseconds=10,
+    )
+    read = service.client.xreadgroup
+    idle = 0
+
+    def read_and_let_a_day_pass(*args: object, **kwargs: object) -> object:
+        nonlocal idle
+        reply = read(*args, **kwargs)  # type: ignore[arg-type]
+        if kwargs.get("block") and not reply:
+            idle += 1
+            if idle == 2:
+                service.source.failure = None
+                service.delivered(entry_id, 3, a_day_ago=True)
+            if idle == 4:
+                raise Stop
+        return reply
+
+    service.client.xreadgroup = read_and_let_a_day_pass  # type: ignore[assignment]
+
+    with pytest.raises(Stop):
+        consumer.run_forever()
+
+    assert service.sleeps == [5, 10, 20]
+    assert service.source.fetched == [document_id] * 4
+    assert document_id in service.store.documents
 
 
 def test_the_wait_starts_again_after_a_clean_cycle(service: Service) -> None:

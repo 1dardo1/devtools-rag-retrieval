@@ -49,6 +49,10 @@ class IndexDocument:
         self._embeddings = embeddings
         self._store = store
 
+    def is_indexed(self, document_id: DocumentId) -> bool:
+        """Say whether the document is searchable already."""
+        return self._store.contains(document_id)
+
     def execute(
         self,
         document_id: DocumentId,
@@ -57,7 +61,7 @@ class IndexDocument:
         metadata: DocumentMetadata,
     ) -> IndexOutcome:
         """Index the document and say how it ended."""
-        if self._store.contains(document_id):
+        if self.is_indexed(document_id):
             return IndexOutcome.ALREADY_INDEXED
         content = self._content_source.fetch(document_id)
         if content is None:

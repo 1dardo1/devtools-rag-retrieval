@@ -10,6 +10,7 @@ import json
 import logging
 import time
 from collections.abc import Callable
+from typing import TypedDict
 
 import redis
 from rag_contracts.events import EVENT_TYPE, STREAM_NAME, DocumentIngested
@@ -18,6 +19,7 @@ from redis.exceptions import RedisError, ResponseError
 from redis.retry import Retry
 
 from rag_retrieval.application.index_document import IndexDocument, IndexOutcome
+from rag_retrieval.domain.errors import AnswerUnavailable, UnavailableReason
 from rag_retrieval.domain.ports import IndexingReporter
 from rag_retrieval.domain.values import (
     CollectionId,
@@ -38,6 +40,15 @@ _CONNECT_TIMEOUT_SECONDS = 2.0
 _FIRST_WAIT_SECONDS = 5
 _LONGEST_WAIT_SECONDS = 300
 _SCHEMA_VERSION = 1
+# An entry is tried this many times in a row, then once a day, and dropped when
+# the last attempt fails. Judgement, not measured (ADR 0010).
+QUICK_ATTEMPTS = 3
+LAST_ATTEMPT = 8
+# A little less than a day, so that a run every half hour does not drift.
+DAILY_WAIT_MILLISECONDS = 23 * 60 * 60 * 1000
+GAVE_UP = "gave_up"
+_PENDING_PAGE = 100
+_LARGEST_SEQUENCE = 2**64 - 1
 # `None` means searchable. The strings are the wire's (contracts ADR 0012), not
 # the members' names. A test holds that every outcome is here.
 _FAILURE_REASONS: dict[IndexOutcome, str | None] = {
@@ -56,8 +67,21 @@ type _Fields = dict[bytes, bytes]
 type _Reply = list[tuple[bytes, list[tuple[bytes, _Fields]]]]
 
 
+class _PendingEntry(TypedDict):
+    message_id: bytes
+    times_delivered: int
+    time_since_delivered: int
+
+
+type _PendingPage = list[_PendingEntry]
+
+
 class _UnknownSchemaVersionError(Exception):
     """The entry is from a newer producer; it has to wait for a newer consumer."""
+
+
+class _AllowanceSpentError(Exception):
+    """The day's allowance is spent: every other entry would be refused too."""
 
 
 def connect(url: str) -> redis.Redis:
@@ -71,6 +95,23 @@ def connect(url: str) -> redis.Redis:
         socket_timeout=_READ_TIMEOUT_SECONDS,
         retry=Retry(NoBackoff(), 0),
     )
+
+
+def _just_before(entry_id: str) -> str:
+    """Return the largest id below this one: a read returns what comes after."""
+    milliseconds, sequence = map(int, entry_id.split("-"))
+    if sequence:
+        return f"{milliseconds}-{sequence - 1}"
+    return f"{milliseconds - 1}-{_LARGEST_SEQUENCE}"
+
+
+def _just_after(entry_id: str) -> str:
+    milliseconds, sequence = map(int, entry_id.split("-"))
+    return f"{milliseconds}-{sequence + 1}"
+
+
+def _is_due(deliveries: int, idle_milliseconds: int) -> bool:
+    return deliveries < QUICK_ATTEMPTS or idle_milliseconds >= DAILY_WAIT_MILLISECONDS
 
 
 def _read_event(fields: _Fields) -> DocumentIngested:
@@ -104,13 +145,15 @@ class StreamConsumer:
         self._reporter = reporter
         self._sleep = sleep
         self._block_milliseconds = block_milliseconds
+        self._waiting = False
 
-    def run_once(self) -> bool:
-        """Try the pending entries, each once, then the new ones, and return.
+    def run_once(self, *, retry_waiting: bool = False) -> bool:
+        """Try the pending entries that are due, then the new ones, and return.
 
-        `True` means at least one entry was left pending. A Redis failure raises.
+        Each is tried once. With `retry_waiting`, those waiting for their next day
+        are due too. `True` means at least one entry failed. A Redis failure raises.
         """
-        return self._cycle(pending=True, block=None)
+        return self._cycle(pending=True, block=None, retry_waiting=retry_waiting)
 
     def run_forever(self) -> None:
         """Consume until the process is stopped, waiting longer after failures."""
@@ -127,24 +170,63 @@ class StreamConsumer:
                 wait = min(wait * 2, _LONGEST_WAIT_SECONDS)
             else:
                 wait = _FIRST_WAIT_SECONDS
-            pending = failed
+            pending = failed or self._waiting
 
-    def _cycle(self, pending: bool, block: int | None) -> bool:
-        """Handle what there is to handle; say if anything was left pending.
+    def _cycle(
+        self, pending: bool, block: int | None, *, retry_waiting: bool = False
+    ) -> bool:
+        """Handle what there is to handle; say if anything failed.
 
         Reads of new entries block only while nothing has failed, so that a
         failed cycle ends once the stream is drained.
         """
         failed = False
-        if pending:
-            self._ensure_group()
-            after = "0"
-            while entry := self._read(after, None):
-                after = entry[0]
-                failed |= not self._handle(*entry)
-        while entry := self._read(">", None if failed else block):
-            failed |= not self._handle(*entry)
+        try:
+            if pending:
+                self._ensure_group()
+                failed = self._retry_pending(retry_waiting)
+            while entry := self._read(">", None if failed else block):
+                failed |= not self._handle(*entry, attempt=1)
+        except _AllowanceSpentError:
+            _log.error("the day's allowance is spent, stopping")
+            return True
         return failed
+
+    def _retry_pending(self, retry_waiting: bool) -> bool:
+        """Try each pending entry that is due; say if any failed."""
+        failed = False
+        self._waiting = False
+        for entry_id, deliveries, idle in self._pending():
+            if not (retry_waiting or _is_due(deliveries, idle)):
+                self._waiting = True
+                continue
+            entry = self._read(_just_before(entry_id), None)
+            if entry is not None and entry[0] == entry_id:
+                failed |= not self._handle(*entry, attempt=deliveries + 1)
+        return failed
+
+    def _pending(self) -> list[tuple[str, int, int]]:
+        """List the pending entries: id, times delivered, milliseconds since.
+
+        Redis keeps the count. A read of a pending entry adds one to it.
+        """
+        found: list[tuple[str, int, int]] = []
+        first = "-"
+        while True:
+            page: _PendingPage = self._client.xpending_range(  # type: ignore[assignment]
+                STREAM_NAME, GROUP_NAME, first, "+", _PENDING_PAGE, CONSUMER_NAME
+            )
+            if not page:
+                return found
+            found += [
+                (
+                    entry["message_id"].decode(),
+                    entry["times_delivered"],
+                    entry["time_since_delivered"],
+                )
+                for entry in page
+            ]
+            first = _just_after(found[-1][0])
 
     def _ensure_group(self) -> None:
         """Create the group and the stream, from the first entry."""
@@ -164,9 +246,12 @@ class StreamConsumer:
                 return entry_id.decode(), fields
         return None
 
-    def _handle(self, entry_id: str, fields: _Fields) -> bool:
-        """Deal with one entry; `False` means it was left pending."""
-        context: dict[str, str] = {"entry_id": entry_id}
+    def _handle(self, entry_id: str, fields: _Fields, attempt: int) -> bool:
+        """Deal with one entry; `False` means it failed.
+
+        It is then pending, unless this was its last attempt.
+        """
+        context: dict[str, object] = {"entry_id": entry_id, "attempt": attempt}
         if not fields:
             _log.error("pending entry lost, the stream trimmed it", extra=context)
             self._acknowledge(entry_id)
@@ -175,6 +260,7 @@ class StreamConsumer:
             event = _read_event(fields)
         except _UnknownSchemaVersionError:
             _log.error("unknown schema_version, entry left pending", extra=context)
+            self._keep(entry_id, attempt)
             return False
         except KeyError, ValueError, RecursionError:
             _log.error("unreadable entry discarded", extra=context)
@@ -182,6 +268,10 @@ class StreamConsumer:
             return True
         context["document_id"] = str(event.document_id)
         document_id = DocumentId(event.document_id)
+        # A run that was killed halfway, by its size or its time, reaches no `except`.
+        if attempt > LAST_ATTEMPT:
+            self._give_up(entry_id, document_id, attempt, context)
+            return False
         try:
             outcome = self._index.execute(
                 document_id,
@@ -198,7 +288,14 @@ class StreamConsumer:
         # logged: an exception's text can carry a URL or a credential.
         except Exception as error:
             context["error"] = type(error).__name__
-            _log.error("indexing failed, entry left pending", extra=context)
+            _log.error("indexing failed", extra=context)
+            if attempt >= LAST_ATTEMPT:
+                self._give_up(entry_id, document_id, attempt, context)
+            if (
+                isinstance(error, AnswerUnavailable)
+                and error.reason is UnavailableReason.ALLOWANCE_SPENT
+            ):
+                raise _AllowanceSpentError from None
             return False
         context["outcome"] = outcome.name.lower()
         try:
@@ -206,10 +303,62 @@ class StreamConsumer:
         except Exception as error:
             context["error"] = type(error).__name__
             _log.error("reporting failed, entry left pending", extra=context)
+            self._keep(entry_id, attempt)
             return False
         self._acknowledge(entry_id)
         _log.info("entry handled", extra=context)
         return True
+
+    def _keep(self, entry_id: str, attempt: int) -> None:
+        """Hold the count back, so that this entry is tried daily and never dropped.
+
+        For a failure that is not the document's: a newer producer, a report that did
+        not go out, or an index that cannot say whether it holds the document.
+        """
+        if attempt > QUICK_ATTEMPTS:
+            self._client.xclaim(
+                STREAM_NAME,
+                GROUP_NAME,
+                CONSUMER_NAME,
+                0,
+                [entry_id],
+                retrycount=QUICK_ATTEMPTS,
+                justid=True,
+            )
+
+    def _give_up(
+        self,
+        entry_id: str,
+        document_id: DocumentId,
+        attempt: int,
+        context: dict[str, object],
+    ) -> None:
+        """Report the document as failed and drop its entry; pending if that fails.
+
+        An earlier attempt may have indexed it without managing to say so, and
+        ingestion keeps the first report it gets. So the index is asked first.
+        """
+        try:
+            indexed = self._index.is_indexed(document_id)
+        except Exception as error:
+            context["error"] = type(error).__name__
+            _log.error("the index does not answer, entry left pending", extra=context)
+            self._keep(entry_id, attempt)
+            return
+        try:
+            if indexed:
+                self._reporter.indexed(document_id)
+            else:
+                self._reporter.failed(document_id, GAVE_UP)
+        except Exception as error:
+            context["error"] = type(error).__name__
+            _log.error("reporting failed, entry left pending", extra=context)
+            return
+        self._acknowledge(entry_id)
+        if indexed:
+            _log.info("already indexed, reported late", extra=context)
+        else:
+            _log.error("gave up on the document", extra=context)
 
     def _report(self, document_id: DocumentId, outcome: IndexOutcome) -> None:
         reason = _FAILURE_REASONS[outcome]
