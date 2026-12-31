@@ -1,8 +1,8 @@
 """Search queries for a question, written by the model that answers.
 
 The rewriting of `docs/proposals/question-rewriting.md`. A question that tries to
-instruct the model can only change what is searched for. No real call of this
-prompt has been made.
+instruct the model can only change what is searched for. ADR 0018 has
+what it measured.
 """
 
 import re
