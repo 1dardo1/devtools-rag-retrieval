@@ -24,6 +24,8 @@ from rag_retrieval.domain.errors import AnswerUnavailable, UnavailableReason
 from rag_retrieval.infrastructure.cloudflare_errors import (
     ALLOWANCE_SPENT,
     internal_codes,
+    log_refusal,
+    log_unreachable,
 )
 from rag_retrieval.infrastructure.prompt import chat_messages
 from rag_retrieval.observability import record_fields
@@ -138,6 +140,7 @@ class CloudflareLLM:
                     raise _failure(error.code, error.read(_MAX_ANSWER_BYTES)) from error
         # No connection, a timeout, or a body cut short.
         except (OSError, HTTPException) as error:
+            log_unreachable(_MODEL, error)
             raise _TemporaryError from error
         return content
 
@@ -159,8 +162,9 @@ def _failure(status: int, body: bytes) -> Exception:
 
     The body is only searched for a code, never repeated.
     """
+    codes = internal_codes(body)
+    log_refusal(_MODEL, status, codes)
     if status == HTTPStatus.TOO_MANY_REQUESTS:
-        codes = internal_codes(body)
         if ALLOWANCE_SPENT in codes:
             return AnswerUnavailable(UnavailableReason.ALLOWANCE_SPENT)
         if _NO_CAPACITY in codes:
