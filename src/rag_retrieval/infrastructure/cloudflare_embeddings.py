@@ -3,8 +3,7 @@
 A real call (GitHub Actions run 52719611147, 2026-12-30) confirmed the request,
 `{"text": [...], "truncate_inputs": true}`, and the answer: the vectors of 1,024
 numbers in `result.data`, beside `success`. It sent two short texts. **Not
-observed:** a batch of 32, the truncation of a long text, and the refusal of a
-spent allowance (429, code 3036), which comes from Cloudflare's errors page.
+observed:** a batch of 32 and the truncation of a long text.
 """
 
 import re
@@ -15,10 +14,10 @@ from http import HTTPStatus
 from urllib.parse import quote
 
 from rag_retrieval.infrastructure.cloudflare_errors import (
-    ALLOWANCE_SPENT,
     internal_codes,
     log_refusal,
     log_unreachable,
+    says_allowance_spent,
 )
 from rag_retrieval.infrastructure.http_embeddings import (
     TIMEOUT_SECONDS,
@@ -71,7 +70,8 @@ class CloudflareEmbeddings(HttpEmbeddings):
         # The body is only searched for the code, never repeated.
         codes = internal_codes(refusal.read(_MAX_ERROR_BYTES))
         log_refusal(_MODEL, refusal.code, codes)
-        return refusal.code == HTTPStatus.TOO_MANY_REQUESTS and ALLOWANCE_SPENT in codes
+        too_many = refusal.code == HTTPStatus.TOO_MANY_REQUESTS
+        return too_many and says_allowance_spent(codes)
 
     def _unreachable(self, error: Exception) -> None:
         log_unreachable(_MODEL, error)

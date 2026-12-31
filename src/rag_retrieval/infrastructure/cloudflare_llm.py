@@ -3,8 +3,8 @@
 A real call (GitHub Actions run 52719611147, 2026-12-30) confirmed the route,
 the request's body, where the answer and the token counts are, that no reasoning
 text comes with `enable_thinking` false, and that an error carries its internal
-code in `errors[].code`. **The codes of a spent allowance (3036) and of no
-capacity (3040) were not observed**; they come from Cloudflare's errors page.
+code in `errors[].code`. **The code of no capacity (3040) was not observed**; it
+comes from Cloudflare's errors page.
 """
 
 import json
@@ -22,10 +22,10 @@ from urllib.parse import quote, urlsplit
 from rag_retrieval.domain.entities import RetrievedChunk
 from rag_retrieval.domain.errors import AnswerUnavailable, UnavailableReason
 from rag_retrieval.infrastructure.cloudflare_errors import (
-    ALLOWANCE_SPENT,
     internal_codes,
     log_refusal,
     log_unreachable,
+    says_allowance_spent,
 )
 from rag_retrieval.infrastructure.prompt import chat_messages
 from rag_retrieval.observability import record_fields
@@ -165,7 +165,7 @@ def _failure(status: int, body: bytes) -> Exception:
     codes = internal_codes(body)
     log_refusal(_MODEL, status, codes)
     if status == HTTPStatus.TOO_MANY_REQUESTS:
-        if ALLOWANCE_SPENT in codes:
+        if says_allowance_spent(codes):
             return AnswerUnavailable(UnavailableReason.ALLOWANCE_SPENT)
         if _NO_CAPACITY in codes:
             return _TemporaryError()

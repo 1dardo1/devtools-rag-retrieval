@@ -59,9 +59,15 @@ in `errors[].code`.
 this same model, and the 5 questions without an answer declined. Three of the 50
 questions were in Spanish, too few to give a rate.
 
+**Observed on 2026-12-31: a spent allowance answers `429` with code 4006**, not the 3036
+of Cloudflare's errors page; both are recognised. It came although only about 5,800
+neurons had been spent since 00:00 UTC, and about 10,500 in the last 24 hours (the
+account's own chart). So **when it is renewed is not certain**: Cloudflare's pages say
+00:00 UTC.
+
 **Unverified:**
 
-- The refusal of a spent allowance (`429`, code 3036) and of no capacity (3040)
-  were not observed; both come from Cloudflare's errors page.
+- The refusal for no capacity (3040) was not observed. It comes from Cloudflare's errors
+  page.
 - No prohibition of a public demo or of use from the EEA was found, but not every
   Cloudflare document was reviewed.

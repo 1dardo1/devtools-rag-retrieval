@@ -144,6 +144,11 @@ def test_a_temporary_failure_is_retried_once(server: Server, failure: Reply) -> 
             1,
         ),
         (
+            Reply(429, b'{"errors": [{"code": 4006}]}'),
+            UnavailableReason.ALLOWANCE_SPENT,
+            1,
+        ),
+        (
             Reply(429, b'{"error": {"code": 3036}}'),
             UnavailableReason.ALLOWANCE_SPENT,
             1,

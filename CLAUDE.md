@@ -160,15 +160,15 @@ two access keys and the fencing of passages came early (ADR 0014).
 - **Render's firewall refuses some uploads** before they reach the service, with a `403`
   and an HTML page (seen on 2026-12-30 with this repository's README).
 - **Indexing, evaluating and answering share 10,000 free neurons a day.** An evaluation
-  of 50 questions takes about 2,900. It exits 1, and GitHub shows it red, when the judge
+  of 50 questions takes about 2,900. **Two in one night left the public page without
+  answers on 2026-12-31**: count what the last 24 hours spent, not only today (ADR 0006). It exits 1, and GitHub shows it red, when the judge
   gives no score for an answer or a rewrite fails: read the report before repeating it.
 - **The free Qdrant cluster** is suspended after a week without use and deleted after
   four more without being reactivated (ADR 0008).
 - **Nothing fills the Ollama index.** The consumer always writes Cloudflare's,
   `chunks-cloudflare-bge-m3`, so with `EMBEDDING_PROVIDER=ollama` every question about
   the corpus is declined.
-- **Never observed:** the refusal of a spent Cloudflare allowance (429, code 3036); the
-  Ollama adapter against a real Ollama; the consumer's continuous mode (`XREADGROUP`
+- **Never observed:** the Ollama adapter against a real Ollama; the consumer's continuous mode (`XREADGROUP`
   with `BLOCK`) against Upstash.
 
 **Keep this section current.** It is the first thing a new session reads, and a
