@@ -1,14 +1,14 @@
 # 7. Embeddings come from bge-m3 on Cloudflare Workers AI
 
 - **Status:** Accepted
-- **Last revised:** 2026-12-30
+- **Last revised:** 2026-12-31
 
 ## Context
 
 `EmbeddingProvider` needs a model. The corpus is in English and questions may be
 in Spanish, so the model has to be multilingual, and it has to cost nothing.
 Changing it means reindexing everything. Facts below come from official pages
-consulted on 2026-12-29; this system has measured none of them.
+consulted on 2026-12-29; this system had measured none of them then.
 
 ## Options considered
 
@@ -75,11 +75,15 @@ started by hand.
 answers `200` with one vector of 1,024 numbers per text in `result.data`, with
 `cls` pooling and `success: true`.
 
+**Measured by the evaluation of 2026-12-31** (ADR 0018), for the whole hybrid search:
+the right pages were found for 42 of 45 questions, and for all 3 in Spanish, too few
+to give a rate.
+
 **Unverified:**
 
-- A batch of 32 texts: the call sent two.
+- A full batch of 32 texts: that call sent two. The consumer has since embedded 982
+  passages in batches of up to 32, but how many each call held was not checked.
 - The refusal of a spent allowance (`429`, code 3036, from Cloudflare's errors
   page). The adapter does not retry it.
 - That `truncate_inputs` and Ollama's `truncate` shorten a long text as read.
 - That the two runtimes give the same vectors.
-- Retrieval quality on this corpus and in Spanish is unmeasured.

@@ -8,10 +8,10 @@ description: Record an architecture decision for devtools-rag-retrieval. Use whe
 ## 1. Does it need an ADR at all?
 
 Write one when the decision is expensive to reverse (`docs/COLLABORATION.md`
-section 8). Principle 9 of `docs/ARCHITECTURE.md` names the ones this service
-will certainly need: the vector store, the chunking strategy and the embedding
-model. The LLM provider, the hybrid search, the consumer's idempotency key and
-the evaluation method are the same kind of decision.
+section 8). Principle 9 of `docs/ARCHITECTURE.md` names some, already
+recorded here: the vector store, the chunking strategy and the embedding model. The
+LLM provider, the hybrid search, the consumer's idempotency key and the evaluation
+method are the same kind of decision.
 
 A decision that one commit can undo does not need one. Record the reasoning in
 the pull request's "Decisions made" section instead.
@@ -22,11 +22,9 @@ the pull request's "Decisions made" section instead.
 ingestion would also have to obey, above all the shape of an event, and any new
 event retrieval publishes. If the decision is one of those, stop and say so.
 
-## 3. Is there a place to write it?
+## 3. Where is it written?
 
-`docs/adr/` and ADR 0001 (how decisions are recorded here) arrive with the
-toolchain scaffold (`docs/proposals/toolchain-scaffold.md`, decision 9). Until
-they exist, do not create a record. Say that the decision is waiting for them.
+In `docs/adr/`. ADR 0001 says how decisions are recorded here.
 
 ## 4. New record, or a correction?
 

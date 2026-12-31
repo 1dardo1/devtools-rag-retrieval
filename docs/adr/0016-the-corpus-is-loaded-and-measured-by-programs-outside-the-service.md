@@ -1,7 +1,7 @@
 # 16. The corpus is loaded and measured by programs outside the service
 
 - **Status:** Accepted
-- **Last revised:** 2026-12-30
+- **Last revised:** 2026-12-31
 
 ## Context
 
@@ -91,13 +91,14 @@ cost in money.
 from the pages the questions came from.
 
 **Negative: a model judges its own answers**, which is less trustworthy than an
-independent judge. Whether it reliably returns what Ragas asks for has not been
-run against the real model.
+independent judge. It does not always return what Ragas asks for: in one of the
+two runs of 2026-12-31 it gave no score for one answer (ADR 0018).
 
 **Negative: no person has verified the expected answers one by one.** An AI
 agent checked them against the documentation, and Carlos accepted them on
 2026-12-30 without verifying each himself. Those of the twelve harder questions
-were written and checked by an AI agent alone.
+were written and checked by an AI agent alone, and no person has verified the six
+added later (ADR 0018).
 
 **Negative: the corpus drifts.** The sites serve their latest version, so a later
 load can find changed pages. Taking their new text adds a second document beside

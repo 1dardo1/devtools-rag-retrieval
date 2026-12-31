@@ -1,6 +1,6 @@
 ---
 name: verification-before-completion
-description: Use before saying that anything in devtools-rag-retrieval is done, fixed, green or passing, and before every commit, push, pull request or report to Carlos. Names the command that proves each claim, says which commands do not exist yet because the toolchain scaffold is still to come, and how to report a check that was not run.
+description: Use before saying that anything in devtools-rag-retrieval is done, fixed, green or passing, and before every commit, push, pull request or report to Carlos. Names the command that proves each claim, says what this container cannot run, and how to report a check that was not run.
 ---
 
 # Evidence before claims
@@ -19,12 +19,7 @@ nothing about the code after it.
 
 ## What proves what in this repository
 
-**The toolchain does not exist yet.** `docs/proposals/toolchain-scaffold.md`
-plans it: these commands exist only once its third pull request has merged.
-Until then, the only checks for a change are `git diff` and reading it, and a
-report must say exactly that.
-
-| Claim | Proved by, once the scaffold exists | Not proved by |
+| Claim | Proved by | Not proved by |
 |---|---|---|
 | The lockfile is in step | `uv sync --locked --all-groups` | `uv sync` without `--locked` |
 | Lint is clean | `uv run ruff check` | an editor |
@@ -51,8 +46,9 @@ report must say exactly that.
 - "should pass", "probably", "looks right", "seems fine";
 - "Done", "Fixed", "All green" before the command ran in this turn;
 - quoting a subagent's report as your own result;
-- a retrieval quality claim ("answers are better") without the evaluation that
-  `docs/ARCHITECTURE.md` Phase 11 defines. Until it exists, say that it does not.
+- a retrieval quality claim ("answers are better") without a run of the
+  evaluation, `evaluation/run.py` (ADR 0016), which spends about a quarter
+  of the day's free allowance.
 
 ## Source
 

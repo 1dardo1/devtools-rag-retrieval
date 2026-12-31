@@ -1,14 +1,15 @@
 # 11. Deploy on free plans and drain the stream from GitHub Actions
 
 - **Status:** Accepted
-- **Last revised:** 2026-12-30
+- **Last revised:** 2026-12-31
 
 ## Context
 
 The service needs somewhere to answer queries and somewhere to consume the
 stream, and the project must cost nothing. A server that sleeps does not read a
 queue. Provider facts below come from official pages consulted on 2026-12-29 for
-a comparison of free services. None has been tried here. Carlos approved this on
+a comparison of free services. None had been tried here then; the query API now runs on
+Render, and the consumer from GitHub Actions. Carlos approved this on
 2026-12-29, and running the consumer by hand, with
 no schedule for now, on 2026-12-30.
 

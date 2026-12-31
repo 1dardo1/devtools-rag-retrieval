@@ -1,7 +1,7 @@
 # 5. Indexed state lives behind the vector store
 
 - **Status:** Accepted
-- **Last revised:** 2026-12-29
+- **Last revised:** 2026-12-31
 
 ## Context
 
@@ -25,4 +25,4 @@ by `(document_id, position)`. The Qdrant adapter does this as ADR 0012 says.
 **Positive.** There is one record of what is indexed, and a retry is safe.
 
 **Negative: every vector store adapter has to provide that guarantee.** Qdrant's
-does it with two requests, tested against a local server and not a cluster.
+does it with two requests, tested against a local server and used on the cluster.

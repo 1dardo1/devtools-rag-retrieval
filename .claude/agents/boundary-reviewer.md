@@ -34,6 +34,8 @@ surrounding code only where you need it to judge the change.
    skipping them. `content_hash` alone does not identify a repeat (contracts
    `CLAUDE.md`).
 7. **The service never reads ingestion's database.**
+8. **Ports and use cases are synchronous** (retrieval ADR 0003). Flag an `async def`
+   in either.
 
 ## Open questions: report them as questions, never as violations
 
@@ -43,13 +45,11 @@ questions", with the file and line, so that Carlos decides it:
 - **Anything beyond ADR 0010's one route.** Contracts ADR 0010 allows retrieval
   to call exactly `GET /documents/{document_id}/content` on ingestion, and nothing
   else. A call to any other ingestion route is a violation, not a question.
-- **Synchronous ports.** Ingestion ADR 0007 made its ports synchronous. Whether
-  that carries over to the query path is a Phase 8 decision, so `async def` here
-  is a question, not a defect.
 - **Time as a port.** `datetime.now()` in the domain or a use case is a question
   until this repository decides it as ingestion did (ingestion ADR 0009).
 - **Optimisation before measurement** (principle 10). Caching, quantisation,
-  re-ranking or index tuning before the Phase 11 evaluation exists.
+  re-ranking or index tuning without a measurement from the evaluation (retrieval
+  ADRs 0016 and 0018).
 
 ## How to report
 

@@ -1,7 +1,7 @@
 # 12. One Qdrant collection, searched by meaning and by BM25 merged with RRF
 
 - **Status:** Accepted
-- **Last revised:** 2026-12-30
+- **Last revised:** 2026-12-31
 
 ## Context
 
@@ -71,6 +71,8 @@ cover a question.
 **Negative: versions of a library can mix in one answer**, `contains` costs two
 requests, and a search during a replacement can see part of a document.
 
-**Unverified:** that a new free cluster runs Qdrant 1.20 or later; that the
-corpus fits; how a suspended cluster looks to a client; request size limits; and
+**Verified:** the free cluster accepts the BM25 index and its queries, and the corpus
+fits, 982 passages.
+
+**Unverified:** how a suspended cluster looks to a client; request size limits; and
 that a read counts as use.

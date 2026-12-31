@@ -1,7 +1,7 @@
 # 9. Chunking follows the document's structure and never cuts a code block
 
 - **Status:** Accepted
-- **Last revised:** 2026-12-29
+- **Last revised:** 2026-12-31
 
 ## Context
 
@@ -62,7 +62,7 @@ document is indexed again. 1,500 is a guess, to be revisited with Phase 11.
 
 **Negative: chunks are uneven, and some exceed the limit**: a long code block, or
 a single line of prose longer than it. An embedding model may truncate or refuse
-one. The embedding adapter's proposal must settle that.
+one. ADR 0007 settles that: it is truncated and logged.
 
 **Negative: only Markdown is protected.** Code marked only by indentation,
 reStructuredText and HTML are not, and `===` or `---` underlined headings are read

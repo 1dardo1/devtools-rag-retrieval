@@ -20,9 +20,9 @@ over a failure.
 4. **Find the failing layer.** Look at what crosses each boundary until you find
    the layer where it goes wrong:
    - **indexing:** stream entry, consumer, `DocumentIngested` from `rag_contracts`,
-     content fetch, `Chunker`, `EmbeddingProvider`, `VectorStore`;
-   - **query:** endpoint, `AnswerQuery`, embedding of the question,
-     `VectorStore` search, `LLMClient`.
+     content fetch, `Chunker`, `EmbeddingProvider`, `VectorStore`, `IndexingReporter`;
+   - **query:** endpoint, `AnswerQuery`, `QuestionRewriter` (ADR 0018), embedding of
+     the question, `VectorStore` search, `LLMClient`.
 
    A wrong answer is often a retrieval problem, not a generation problem: check
    what the search returned before blaming the model.
@@ -59,9 +59,9 @@ schema, which lives only in `devtools-rag-contracts` (principle 6 of
 **Never:** weaken an assertion, add `# type: ignore`, skip, delete or quarantine a
 test, or re-run CI hoping it turns green.
 
-**Never tune for performance to make a symptom go away** before the evaluation
-exists. Principle 10 of `docs/ARCHITECTURE.md` says there is no optimization
-before measurement.
+**Never tune for performance to make a symptom go away** without measuring it with
+the evaluation (ADR 0016). Principle 10 of `docs/ARCHITECTURE.md` says there is no
+optimization before measurement.
 
 **After three failed fixes, stop.** Write down what you tried and what each
 attempt showed, and take it to Carlos.
