@@ -150,8 +150,8 @@ two access keys and the fencing of passages came early (ADR 0014).
   that the deployed index never gets.
 - **Two consumer runs must never overlap**: its name is fixed, and a pending entry
   belongs to a name (ADR 0010).
-- **The limit on attempts relies on Redis's own count of deliveries.** Not yet checked on
-  Upstash.
+- **Upstash is not all of Redis**: `XCLAIM` refuses `IDLE`, `TIME`, `RETRYCOUNT`, `FORCE`
+  and `LASTID` there. Try a new command in its console before relying on it.
 - **The write key belongs to `tools/load_corpus.py`**, a program run by hand. The
   service never holds it.
 - **The API must stay one process**: its limits and the uploaded documents are held in

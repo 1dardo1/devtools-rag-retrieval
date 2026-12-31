@@ -58,9 +58,17 @@ Before giving up, the consumer asks the index whether it holds the document: an 
 attempt may have stored it without managing to say so. If it does, `DocumentIndexed` is
 reported instead.
 
-Three failures are not the document's, and never lead to dropping it: an unknown
-`schema_version`, a document already dealt with whose result could not be published, and
-an index that does not answer. Their count is held at three (`XCLAIM` with `RETRYCOUNT`), so they are tried daily.
+Three failures are not the document's, and never lead to dropping it:
+
+- **An unknown `schema_version`, or an index that does not answer.** From the fourth
+  attempt on, the consumer looks at the entry first, with `XRANGE`, which counts no
+  delivery. If it is one of these, it starts the day's wait again (`XCLAIM` with
+  `JUSTID`), and the attempt is not counted.
+- **A document already dealt with whose result could not be published.** The question to
+  the index, above, settles it.
+
+The first version set the count back with `XCLAIM ... RETRYCOUNT`. **Upstash refuses that
+option** (seen in its console on 2026-12-31), although Redis accepts it.
 
 When the embedding provider says that the day's allowance is spent, the run stops there,
 as failed: every other entry would be refused too, and lose an attempt. The long-running
@@ -102,7 +110,9 @@ or is chunked.** Otherwise it shows up as a hash mismatch, which is permanent.
 and `XACK` work against Upstash through `redis`, over TLS, and the fetch works against
 the deployed ingestion service.
 
-**Unverified:** that Upstash counts deliveries as Redis does, which the limit relies on;
-it was checked on Redis 7.0. `XPENDING` and `XCLAIM` have not been run there either. And
+**Upstash counts deliveries as Redis does**: checked in its console on 2026-12-31, with
+`XREADGROUP` and `XPENDING`.
+
+**Unverified:** `XCLAIM` with `JUSTID` on Upstash. And
 `XREADGROUP` with `BLOCK`, which only the long-running mode uses, has
 not been run against Upstash.

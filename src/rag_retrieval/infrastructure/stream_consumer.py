@@ -200,10 +200,42 @@ class StreamConsumer:
             if not (retry_waiting or _is_due(deliveries, idle)):
                 self._waiting = True
                 continue
+            if deliveries >= QUICK_ATTEMPTS and self._put_off(entry_id):
+                failed = True
+                continue
             entry = self._read(_just_before(entry_id), None)
             if entry is not None and entry[0] == entry_id:
                 failed |= not self._handle(*entry, attempt=deliveries + 1)
         return failed
+
+    def _put_off(self, entry_id: str) -> bool:
+        """Leave the entry for tomorrow, uncounted, if trying it would be no use.
+
+        For what is not the document's fault: a newer producer, or an index that does
+        not answer. `XRANGE` looks without counting a delivery, and `XCLAIM` with
+        `JUSTID` starts the wait again. Upstash refuses to set the count itself.
+        """
+        found: list[tuple[bytes, _Fields]] = self._client.xrange(  # type: ignore[assignment]
+            STREAM_NAME, min=entry_id, max=entry_id
+        )
+        if not found:
+            return False
+        [(_, fields)] = found
+        try:
+            event = _read_event(fields)
+            self._index.is_indexed(DocumentId(event.document_id))
+        except KeyError, ValueError, RecursionError:
+            return False
+        except Exception as error:
+            _log.error(
+                "entry put off, not counted",
+                extra={"entry_id": entry_id, "error": type(error).__name__},
+            )
+            self._client.xclaim(
+                STREAM_NAME, GROUP_NAME, CONSUMER_NAME, 0, [entry_id], justid=True
+            )
+            return True
+        return False
 
     def _pending(self) -> list[tuple[str, int, int]]:
         """List the pending entries: id, times delivered, milliseconds since.
@@ -260,7 +292,6 @@ class StreamConsumer:
             event = _read_event(fields)
         except _UnknownSchemaVersionError:
             _log.error("unknown schema_version, entry left pending", extra=context)
-            self._keep(entry_id, attempt)
             return False
         except KeyError, ValueError, RecursionError:
             _log.error("unreadable entry discarded", extra=context)
@@ -270,8 +301,7 @@ class StreamConsumer:
         document_id = DocumentId(event.document_id)
         # A run that was killed halfway, by its size or its time, reaches no `except`.
         if attempt > LAST_ATTEMPT:
-            self._give_up(entry_id, document_id, attempt, context)
-            return False
+            return self._give_up(entry_id, document_id, context)
         try:
             outcome = self._index.execute(
                 document_id,
@@ -290,7 +320,7 @@ class StreamConsumer:
             context["error"] = type(error).__name__
             _log.error("indexing failed", extra=context)
             if attempt >= LAST_ATTEMPT:
-                self._give_up(entry_id, document_id, attempt, context)
+                self._give_up(entry_id, document_id, context)
             if (
                 isinstance(error, AnswerUnavailable)
                 and error.reason is UnavailableReason.ALLOWANCE_SPENT
@@ -303,37 +333,20 @@ class StreamConsumer:
         except Exception as error:
             context["error"] = type(error).__name__
             _log.error("reporting failed, entry left pending", extra=context)
-            self._keep(entry_id, attempt)
             return False
         self._acknowledge(entry_id)
         _log.info("entry handled", extra=context)
         return True
 
-    def _keep(self, entry_id: str, attempt: int) -> None:
-        """Hold the count back, so that this entry is tried daily and never dropped.
-
-        For a failure that is not the document's: a newer producer, a report that did
-        not go out, or an index that cannot say whether it holds the document.
-        """
-        if attempt > QUICK_ATTEMPTS:
-            self._client.xclaim(
-                STREAM_NAME,
-                GROUP_NAME,
-                CONSUMER_NAME,
-                0,
-                [entry_id],
-                retrycount=QUICK_ATTEMPTS,
-                justid=True,
-            )
-
     def _give_up(
         self,
         entry_id: str,
         document_id: DocumentId,
-        attempt: int,
         context: dict[str, object],
-    ) -> None:
+    ) -> bool:
         """Report the document as failed and drop its entry; pending if that fails.
+
+        `True` means that it turned out to be indexed, and is now reported so.
 
         An earlier attempt may have indexed it without managing to say so, and
         ingestion keeps the first report it gets. So the index is asked first.
@@ -343,8 +356,7 @@ class StreamConsumer:
         except Exception as error:
             context["error"] = type(error).__name__
             _log.error("the index does not answer, entry left pending", extra=context)
-            self._keep(entry_id, attempt)
-            return
+            return False
         try:
             if indexed:
                 self._reporter.indexed(document_id)
@@ -353,12 +365,13 @@ class StreamConsumer:
         except Exception as error:
             context["error"] = type(error).__name__
             _log.error("reporting failed, entry left pending", extra=context)
-            return
+            return False
         self._acknowledge(entry_id)
         if indexed:
             _log.info("already indexed, reported late", extra=context)
         else:
             _log.error("gave up on the document", extra=context)
+        return indexed
 
     def _report(self, document_id: DocumentId, outcome: IndexOutcome) -> None:
         reason = _FAILURE_REASONS[outcome]
