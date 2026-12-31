@@ -9,6 +9,11 @@ name: Consumer
 
 on:
   workflow_dispatch:
+    inputs:
+      retry_waiting:
+        description: Try the waiting ones now
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -48,8 +53,12 @@ jobs:
         run: uv sync --locked --no-dev
 
       - name: Run the consumer once
-        run: uv run --no-sync python -m rag_retrieval.consumer --once
+        run: |
+          options=()
+          if [ "$RETRY_WAITING" = "true" ]; then options+=(--retry-waiting); fi
+          uv run --no-sync python -m rag_retrieval.consumer --once "${options[@]}"
         env:
+          RETRY_WAITING: ${{ inputs.retry_waiting }}
           REDIS_URL: ${{ secrets.REDIS_URL }}
           INGESTION_BASE_URL: ${{ secrets.INGESTION_BASE_URL }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

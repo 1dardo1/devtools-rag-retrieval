@@ -1,12 +1,14 @@
 """The consumer's command: `python -m rag_retrieval.consumer [--once]`.
 
+`--once --retry-waiting` also tries the entries waiting for their next day.
+
 The composition root. It wires Redis, the content fetch, the chunker,
 Cloudflare's embeddings, the Qdrant index of that provider and the publisher of
 the results.
 
 Exit status: 0 the stream was drained, 1 Redis or the vector store failed or
-`--once` left an entry pending, so that a scheduled run shows as failed, 2 bad
-configuration.
+an entry failed with `--once`, so that a scheduled run shows as failed, 2 bad
+configuration. An entry that waits for its next day fails nothing (ADR 0010).
 """
 
 import argparse
@@ -81,7 +83,16 @@ def main(
     """Run the consumer and return the process's exit status."""
     parser = argparse.ArgumentParser(prog="python -m rag_retrieval.consumer")
     parser.add_argument("--once", action="store_true", help="drain the stream and exit")
-    once: bool = parser.parse_args(argv).once
+    parser.add_argument(
+        "--retry-waiting",
+        action="store_true",
+        help="with --once, also try the entries waiting for their next day",
+    )
+    arguments = parser.parse_args(argv)
+    once: bool = arguments.once
+    retry_waiting: bool = arguments.retry_waiting
+    if retry_waiting and not once:
+        parser.error("--retry-waiting needs --once")
     configure()
     needed: list[type[BaseSettings]] = [Settings]
     if ports is None:
@@ -111,11 +122,11 @@ def main(
             consumer.run_forever()
             return 0
         try:
-            left_pending = consumer.run_once()
+            failed = consumer.run_once(retry_waiting=retry_waiting)
         except RedisError as error:
             _log.error("redis failed", extra={"error": type(error).__name__})
             return 1
-    return 1 if left_pending else 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

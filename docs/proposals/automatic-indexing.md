@@ -1,6 +1,7 @@
 # Proposal: index new documents without a person
 
-- **Status:** Proposed. Nothing here is built.
+- **Status:** Approved by Carlos on 2026-12-31, the three questions as recommended. The
+  limit is built here (ADR 0010); the trigger and the watchdog's check are not.
 - **Date:** 2026-12-31
 - **Scope:** the consumer's retries, one more thing for the Cloudflare trigger to start,
   and one check in ingestion's watchdog. No new service, dependency or contracts
@@ -56,7 +57,9 @@ already said. **The cost:** `failed` is final in ingestion. To try again, the do
 uploaded again and gets a new id.
 
 An entry with an unknown `schema_version` is never given up on: it waits for a newer
-consumer and spends nothing. It is tried on the same calendar as the rest.
+consumer and spends nothing. It is tried once a day. The same goes for a document that is
+already dealt with and whose result could not be published, and for any while the index
+does not answer.
 
 ### 3. A spent allowance stops the run
 
@@ -109,7 +112,8 @@ second cron line. The runbook will have each step.
 - **The numbers 3, 8 and one a day** are judgement. No document has ever failed for good,
   so there is nothing to measure them with.
 - **That Upstash counts deliveries as Redis does.** I have not checked it there, and
-  the limit depends on it. The first pull request logs the count, so the next run shows it.
+  the limit depends on it. The runbook of the second pull request will have a check to
+  paste in Upstash's console, before anything runs by itself.
 - **A big upload.** The 39 pages of today were indexed without trouble, but nothing stops
   a large load from spending the page's allowance for the day. Only the holder of the
   write key can cause it.
@@ -121,7 +125,7 @@ second cron line. The runbook will have each step.
 2. In ingestion: the Worker starts both workflows, the watchdog's check and the runbook.
 3. After Carlos's ten minutes and one automatic run seen: the documents say so.
 
-## Questions for Carlos
+## Questions for Carlos (answered on 2026-12-31: yes to the three)
 
 1. Three quick attempts, one a day, and giving up at the eighth? **Recommended: yes.**
 2. Every 30 minutes, from the Cloudflare trigger you already have? **Recommended: yes.**

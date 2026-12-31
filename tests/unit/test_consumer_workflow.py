@@ -40,3 +40,10 @@ def test_only_a_person_starts_it() -> None:
 
     assert "on:\n  workflow_dispatch:\n" in text
     assert "schedule:" not in text
+
+
+def test_it_can_try_the_waiting_entries_now() -> None:
+    text = _WORKFLOW.read_text(encoding="utf-8")
+
+    assert "RETRY_WAITING: ${{ inputs.retry_waiting }}" in text
+    assert "options+=(--retry-waiting)" in text

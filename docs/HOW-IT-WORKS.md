@@ -68,9 +68,11 @@ sequenceDiagram
    the reason, on a second stream. Ingestion reads it and records the document's status.
    [ADR 0013](adr/0013-the-result-stream-is-bounded-at-about-100000-entries.md)
 7. **Acknowledge the message**, last of all. If anything before this fails for a reason
-   that may pass, the message stays pending and the next run tries it again. A document
-   that can never be indexed, because it is empty or not text, is reported as failed and
-   not tried again.
+   that may pass, the message stays pending and is tried again: by the next two runs, then
+   once a day. When the eighth attempt fails, the document is reported as failed and
+   dropped. One that can never be indexed, because it is empty or not text, is reported
+   as failed the first time.
+   [ADR 0010](adr/0010-the-consumer-acknowledges-after-indexing-and-fetches-content-over-http.md)
 
 The consumer is not always running. A person starts it as a GitHub Actions job, which
 handles what is waiting and stops.

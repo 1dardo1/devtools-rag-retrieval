@@ -198,12 +198,19 @@ it into passages, embeds them with Cloudflare, stores them in Qdrant and publish
 result, which ingestion records. It creates the index if there is none. Without
 `--once` it keeps waiting for more.
 
-It exits 0 when the stream is drained, 1 if Redis or Qdrant failed or an entry was left
-to try again, and 2 on bad configuration. Every document is embedded, which spends the
-free allowance.
+It exits 0 when nothing failed, 1 if Redis or Qdrant failed or a document did, and 2 on
+bad configuration. Every document is embedded, which spends the free allowance, and a run
+stops when the day's allowance is spent.
+
+A document that fails is tried by the next two runs, then once a day. When the eighth
+attempt fails it is reported to ingestion as `failed`, with the reason `gave_up`, and not
+tried again: upload it again for that. One that waits for its next day fails no run;
+`--once --retry-waiting` tries it now, and that try counts towards the eight
+([ADR 0010](docs/adr/0010-the-consumer-acknowledges-after-indexing-and-fetches-content-over-http.md)).
 
 The `Consumer` workflow runs it from the Actions tab, on `main` only, with the secrets
-of the environment `consumer`. It has no schedule yet.
+of the environment `consumer`. **Try the waiting ones now** is that option. Nothing
+starts it by itself yet.
 
 **Run it on your machine against a local Redis only.** With the production `REDIS_URL`
 and a local `QDRANT_URL` it would index each document on your machine, report it as

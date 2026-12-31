@@ -116,6 +116,30 @@ def test_once_fails_when_it_leaves_an_entry_pending(
     assert main(["--once"], _ports()) == 1
 
 
+@pytest.mark.integration
+def test_retry_waiting_reaches_the_consumer(
+    monkeypatch: pytest.MonkeyPatch, client: redis.Redis, redis_url: str
+) -> None:
+    monkeypatch.setenv("REDIS_URL", redis_url)
+    asked: list[bool] = []
+    monkeypatch.setattr(
+        "rag_retrieval.infrastructure.stream_consumer.StreamConsumer.run_once",
+        lambda _, *, retry_waiting: asked.append(retry_waiting),
+    )
+
+    assert main(["--once"], _ports()) == 0
+    assert main(["--once", "--retry-waiting"], _ports()) == 0
+
+    assert asked == [False, True]
+
+
+def test_retry_waiting_needs_once() -> None:
+    with pytest.raises(SystemExit) as stopped:
+        main(["--retry-waiting"], _ports())
+
+    assert stopped.value.code == 2
+
+
 def test_once_fails_without_saying_why_when_redis_cannot_be_reached(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

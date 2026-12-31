@@ -68,9 +68,10 @@ ahead of this one. They are constraints, not choices.
 
 ## Decisions this service waits on
 
-- **A schedule for the consumer** (ADR 0011). Until then a person starts it. **A limit
-  on attempts has to be decided first**: an entry that keeps failing is embedded again
-  on every run.
+- **Starting the consumer by itself** is approved and not built
+  (`docs/proposals/automatic-indexing.md`): ingestion's Cloudflare trigger will start it
+  every 30 minutes. Until then a person does. The limit on attempts it needed is built
+  (ADR 0010).
 - **Sentry and LLM traces are postponed**, not dropped (ADR 0015).
 
 ## Rules specific to this repository
@@ -139,7 +140,8 @@ two access keys and the fencing of passages came early (ADR 0014).
 - **CI has three jobs.** `Lint, types, tests` is required by the ruleset of `main`; the
   two that start the image and the Compose stack are not.
 
-**Next:** a limit on the consumer's attempts, and then its schedule (above).
+**Next:** in ingestion, the trigger starts this consumer too, and the watchdog checks it
+(above).
 
 ### Traps
 
@@ -148,6 +150,8 @@ two access keys and the fencing of passages came early (ADR 0014).
   that the deployed index never gets.
 - **Two consumer runs must never overlap**: its name is fixed, and a pending entry
   belongs to a name (ADR 0010).
+- **The limit on attempts relies on Redis's own count of deliveries.** Not yet checked on
+  Upstash.
 - **The write key belongs to `tools/load_corpus.py`**, a program run by hand. The
   service never holds it.
 - **The API must stay one process**: its limits and the uploaded documents are held in
