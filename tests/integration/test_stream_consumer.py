@@ -357,9 +357,8 @@ def test_an_old_entry_is_tried_when_its_schema_version_becomes_known(
     service: Service, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     document_id, entry_id = service.publish(schema_version=2)
-    service.consumer.run_once()
-    for _ in range(8):
-        service.consumer.run_once(retry_waiting=True)
+    for _ in range(12):
+        assert service.consumer.run_once(retry_waiting=True)
 
     # The newer consumer: it can read the entry now.
     read = stream_consumer._read_event
@@ -413,7 +412,7 @@ def test_a_document_indexed_without_a_report_is_reported_as_indexed(
     else:
         service.store.documents[document_id] = None  # type: ignore[assignment]
 
-    assert service.consumer.run_once()
+    assert service.consumer.run_once() == (attempts == 7)
 
     assert service.reporter.reports == [(document_id, None)]
     assert service.pending() == 0
@@ -432,12 +431,73 @@ def test_no_document_is_given_up_on_while_the_index_does_not_answer(
 
         broken.setattr(service.store, "contains", fail)
         assert service.consumer.run_once()
-        # Its count went back to three: it waits for its next day.
+        # It waits for its next day.
         assert not service.consumer.run_once()
+
+        for _ in range(12):
+            assert service.consumer.run_once(retry_waiting=True)
 
     assert service.reporter.reports == []
     assert not service.consumer.run_once(retry_waiting=True)
     assert document_id in service.store.documents
+
+
+def test_the_index_failing_during_the_last_attempt_drops_nothing(
+    service: Service, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, entry_id = service.fail_once()
+    service.delivered(entry_id, 7, a_day_ago=True)
+    answers = [False, False]
+
+    def answer_twice(_: DocumentId) -> bool:
+        return answers.pop()
+
+    monkeypatch.setattr(service.store, "contains", answer_twice)
+
+    assert service.consumer.run_once()
+
+    assert service.reporter.reports == []
+    assert service.pending() == 1
+
+
+@pytest.mark.parametrize("trimmed", [True, False])
+def test_a_waiting_entry_that_can_never_be_read_is_acknowledged(
+    service: Service, trimmed: bool
+) -> None:
+    entry_id = service.add(EVENT_TYPE, '{"schema_version": 2}')
+    service.consumer.run_once()
+    service.delivered(entry_id, 3, a_day_ago=True)
+    if trimmed:
+        service.client.xtrim(STREAM_NAME, maxlen=0, approximate=False)
+        assert not service.consumer.run_once()
+    else:
+        with pytest.MonkeyPatch.context() as newer:
+            newer.setattr(stream_consumer, "_SCHEMA_VERSION", 2)
+            assert not service.consumer.run_once()
+
+    assert service.pending() == 0
+
+
+def test_the_consumer_sends_no_command_that_upstash_refuses(
+    service: Service, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Upstash: `IDLE,TIME,RETRYCOUNT,FORCE,LASTID options are not implemented`."""
+    _, entry_id = service.publish(schema_version=2)
+    service.consumer.run_once()
+    service.delivered(entry_id, 3, a_day_ago=True)
+    sent: list[tuple[object, ...]] = []
+    execute = service.client.execute_command
+
+    def record(*args: object, **options: object) -> object:
+        sent.append(args)
+        return execute(*args, **options)  # type: ignore[no-untyped-call]
+
+    monkeypatch.setattr(service.client, "execute_command", record)
+
+    assert service.consumer.run_once()
+
+    [claim] = [args for args in sent if args[0] == "XCLAIM"]
+    assert not {"IDLE", "TIME", "RETRYCOUNT", "FORCE", "LASTID"} & set(map(str, claim))
 
 
 def test_an_entry_that_is_gone_when_it_is_read_is_skipped(
