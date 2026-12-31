@@ -1,13 +1,13 @@
 # 8. Vectors are stored in a Qdrant Cloud free cluster
 
 - **Status:** Accepted
-- **Last revised:** 2026-12-30
+- **Last revised:** 2026-12-31
 
 ## Context
 
 `VectorStore` needs a real store. `docs/ARCHITECTURE.md` names Qdrant, and the
 project has to cost nothing. Facts below come from Qdrant's documentation and a
-comparison of free services consulted on 2026-12-29; none has been tried here.
+comparison of free services consulted on 2026-12-29; none had been tried here then.
 
 ## Options considered
 
@@ -40,7 +40,7 @@ spends the embedding allowance of ADR 0007. ADR 0012 has each consumer run read
 from it, but the consumer runs only by hand (ADR 0011), so nothing keeps the
 cluster in use on its own.
 
-**Unverified:**
+**Verified:** the corpus, 39 pages in 982 passages of 1,024 dimensions, fits in the
+free cluster.
 
-- Whether the corpus's vectors, at 1,024 dimensions, fit in the free cluster.
-- How suspension looks to a client, and how reactivation is done.
+**Unverified:** how suspension looks to a client, and how reactivation is done.

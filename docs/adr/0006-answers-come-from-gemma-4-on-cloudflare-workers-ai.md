@@ -1,14 +1,14 @@
 # 6. Answers come from gemma-4 on Cloudflare Workers AI's free plan
 
 - **Status:** Accepted
-- **Last revised:** 2026-12-30
+- **Last revised:** 2026-12-31
 
 ## Context
 
 `AnswerQuery` needs a model behind the `LLMClient` port. Carlos's condition is
 that the project costs nothing: no purchases and no paid use. Provider facts below
-come from a comparison of official pages consulted on 2026-12-29. This system has
-measured none of them.
+come from a comparison of official pages consulted on 2026-12-29. This system had
+measured none of them then.
 
 ## Options considered
 
@@ -42,7 +42,8 @@ page says content is not used for training. Embeddings use the same provider
 **Negative: the allowance is 10,000 neurons a day**, shared by questions,
 evaluation and embeddings. Past it, the service cannot answer until it renews. The
 figure of about 200 questions a day assumes 4,000 input and 500 output tokens
-each, which is a guess; reasoning tokens could lower it.
+each, which was a guess; reasoning tokens could lower it. The evaluation of
+2026-12-31 used about 1,900 and 110 on average, the rewriting included (ADR 0018).
 
 **Negative: Cloudflare can change or withdraw a free service at any time.**
 Questions and retrieved passages are sent to it.
@@ -54,11 +55,13 @@ shape (`choices[0].message.content`, `finish_reason` `stop`,
 `enable_thinking` is false. An unknown model answers `400` with the internal code
 in `errors[].code`.
 
+**Measured by the evaluation of 2026-12-31** (ADR 0018): faithfulness 0.99, judged by
+this same model, and the 5 questions without an answer declined. Three of the 50
+questions were in Spanish, too few to give a rate.
+
 **Unverified:**
 
 - The refusal of a spent allowance (`429`, code 3036) and of no capacity (3040)
   were not observed; both come from Cloudflare's errors page.
-- The quality of this model on this corpus, and on questions in Spanish, is
-  unmeasured.
 - No prohibition of a public demo or of use from the EEA was found, but not every
   Cloudflare document was reviewed.

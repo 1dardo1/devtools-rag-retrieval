@@ -1,16 +1,16 @@
 # 14. The query endpoint is public, limited, and searches one configured collection
 
 - **Status:** Accepted
-- **Last revised:** 2026-12-30
+- **Last revised:** 2026-12-31
 
 ## Context
 
 Phase 9 adds `POST /query`. It is meant as a demo anyone can try, on the free
 plans of ADRs 0006 and 0011, so every question spends a shared daily allowance.
-Ingestion's write API is public until Phase 13 (ingestion ADR 0025): whoever
-knows a collection's id can upload documents into it, and their text reaches the
-model. Carlos approved `docs/proposals/phase-9-query.md`, decisions 2, 7 and 8,
-on 2026-12-29.
+Ingestion's write API was public then (ingestion ADR 0025): whoever knew a
+collection's id could upload documents into it, and their text would reach the
+model. It now needs a key (ingestion ADR 0033). Carlos approved
+`docs/proposals/phase-9-query.md`, decisions 2, 7 and 8, on 2026-12-29.
 
 ## Options considered
 

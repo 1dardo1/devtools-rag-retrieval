@@ -1,7 +1,7 @@
 # 10. The consumer acknowledges after indexing and fetches content over HTTP
 
 - **Status:** Accepted
-- **Last revised:** 2026-12-29
+- **Last revised:** 2026-12-31
 
 ## Context
 
@@ -64,6 +64,9 @@ server that sends a byte now and then can hold a fetch for longer.
 **Negative: a body cut short is only detected if the response declares its length
 or is chunked.** Otherwise it shows up as a hash mismatch, which is permanent.
 
-**Unverified:** `XGROUP CREATE`, `XREADGROUP` and `XACK` have only been run in
-Upstash's console (ingestion ADR 0030), and the fetch has only been run against a
-local server, not against ingestion.
+**Verified by the consumer's runs** since 2026-12-30: `XGROUP CREATE`, `XREADGROUP`
+and `XACK` work against Upstash through `redis`, over TLS, and the fetch works against
+the deployed ingestion service.
+
+**Unverified:** `XREADGROUP` with `BLOCK`, which only the long-running mode uses, has
+not been run against Upstash.

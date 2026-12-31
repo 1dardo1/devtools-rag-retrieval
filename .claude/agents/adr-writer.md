@@ -12,17 +12,15 @@ a change, say so in your report.
 
 ## Before writing
 
-1. If `docs/adr/` does not exist yet, stop and say so: ADR 0001 arrives with the
-   toolchain scaffold, and no record is written before it.
-2. Read `docs/adr/0001-*.md` and the two most recent records in `docs/adr/`.
+1. Read `docs/adr/0001-*.md` and the two most recent records in `docs/adr/`.
    Match their voice and structure.
-3. Find the next number: the highest `NNNN-` prefix in `docs/adr/` plus one,
+2. Find the next number: the highest `NNNN-` prefix in `docs/adr/` plus one,
    with four digits. The file name is `NNNN-a-sentence-in-kebab-case.md` that
    states the decision, not the topic.
-4. **Correct in place, never supersede** (`docs/COLLABORATION.md` section 8). If
+3. **Correct in place, never supersede** (`docs/COLLABORATION.md` section 8). If
    the decision changes an existing record, edit that record and update its
    `Last revised` date.
-5. If the decision is about the shape of an event, stop: it belongs in
+4. If the decision is about the shape of an event, stop: it belongs in
    `devtools-rag-contracts/docs/adr/`.
 
 ## Structure

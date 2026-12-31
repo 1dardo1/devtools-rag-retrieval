@@ -1,7 +1,7 @@
 # 2. The toolchain is ingestion's, and only the differences are recorded
 
 - **Status:** Accepted
-- **Last revised:** 2026-12-30
+- **Last revised:** 2026-12-31
 
 ## Context
 
@@ -33,27 +33,28 @@ names only the differences.
 
 Everything not named below follows ingestion ADRs 0002 to 0006, 0008 and 0024:
 Python 3.14, `uv`, hatchling, the same 23 `ruff` rule families, `mypy --strict`
-over `src` and `tests`, `pytest` with `--strict-markers`, and `coverage run -m
-pytest` with branches measured.
+over `src`, `tests`, `tools` and `evaluation`, `pytest` with `--strict-markers`, and
+`coverage run -m pytest` with branches measured.
 
 ### Versions
 
-The development group is `coverage`, `mypy`, `pytest` and `ruff`, and nothing
-else, with ingestion's floors. `uv.lock` fixes them at the versions ingestion
-locks: `ruff` 0.16.5, `mypy` 2.3.1, `pytest` 9.1.1, `coverage` 7.16.1, and the
-same versions for their transitive dependencies. One exception: `ast-serialize`,
-which `mypy` pulls in, is 0.13.1 here and in contracts but 0.8.0 in ingestion.
-`uv` itself is pinned to 0.12.10.
+The development group began as `coverage`, `mypy`, `pytest` and `ruff`, with
+ingestion's floors. `testcontainers` (ADRs 0010 and 0012) and `httpx`, for FastAPI's
+`TestClient`, came later, and `ragas` has a group of its own (ADR 0016). `uv.lock`
+fixes the first four at the versions ingestion locks: `ruff` 0.16.5, `mypy` 2.3.1, `pytest`
+9.1.1, `coverage` 7.16.1, and the same versions for their transitive dependencies.
+One exception: `ast-serialize`, which `mypy` pulls in, is 0.13.1 here and in
+contracts but 0.8.0 in ingestion. `uv` itself is pinned to 0.12.10.
 
 ### What is not copied from ingestion
 
 | Ingestion has | Here | Why |
 |---|---|---|
 | `alembic`, `psycopg`, migrations | Nothing | No relational store (`docs/ARCHITECTURE.md` §3) |
-| `fastapi`, `uvicorn`, `pydantic-settings`, `httpx2` | Nothing yet | No app until Phase 9 |
-| `testcontainers`, the `integration` marker | Nothing yet | No container; the first test that needs one declares the marker |
+| `httpx2` | `httpx` | `fastapi`, `uvicorn` and `pydantic-settings` arrived with Phase 9, at ingestion's floors |
+| `testcontainers` with PostgreSQL and Redis | With Redis and Qdrant | What the adapters here talk to. The `integration` marker is the same |
 | Compose with PostgreSQL, Redis and a relay | Compose with the app and Qdrant | What this service runs with. Its image and `render.yaml` follow ingestion's |
-| `D107` ignored | Not ignored | No domain exceptions yet; the pull request that adds the first adds the exemption. `ARG001`/`ARG002` are ignored in tests, as in ingestion, since the first `Protocol` fakes |
+| `D107` ignored | Not ignored | The domain's exceptions document their `__init__`, so no exemption was needed. `ARG001`/`ARG002` are ignored in tests, as in ingestion, since the first `Protocol` fakes |
 | Coverage floor 99 | Floor 100 | Below |
 
 ### Python 3.14 is not open
@@ -79,7 +80,7 @@ cause. `tests/unit/test_contracts_dependency.py` imports `DocumentIngested` from
 `ubuntu-latest` has `git`, which `uv` needs for a Git dependency, so the CI
 workflow did not change. Pydantic (`2.14.4` today) is a transitive dependency
 through contracts, whose range is `>=2.13.5,<3`; retrieval declares no Pydantic
-of its own until it imports it. The lockfile gained only the new packages'
+of its own, although it now imports it. The lockfile gained only the new packages'
 lines: `devtools-rag-contracts`, `pydantic`, `pydantic-core`, `annotated-types`
 and `typing-inspection`. Nothing already locked moved.
 
@@ -88,9 +89,10 @@ moves and a commit cannot be read (contracts ADR 0008); a copy defeats the split
 
 ### Coverage floor 100
 
-Over a package with no statements, 100 is what the suite reaches. The floor is
-the measured number rounded down, as ingestion ADR 0024 set. There is no
-integration half yet, so a local report is the number CI enforces.
+Over a package with no statements, 100 was what the suite reached. The floor is
+the measured number rounded down, as ingestion ADR 0024 set, and it is still 100.
+The integration tests need Docker, so without it a local report falls short and
+only CI's number counts.
 
 ### CI: `Lint, types, tests`, two container jobs and no package step
 
@@ -115,8 +117,8 @@ here, and only after the job has run once.
 **Positive.** The three repositories check code under one standard, at one set
 of versions, so a review comment means the same thing in each.
 
-**Negative: the floor of 100 holds only because there is nothing to miss.** The
-first real module keeps it or lowers it in a pull request that says why. Since
+**Negative: a floor of 100 leaves no margin.** It was set when there was nothing to
+miss. A module keeps it or lowers it in a pull request that says why. Since
 the floor is compared unrounded, a floor equal to the displayed number can fail.
 
 **Negative: the image job imports only what starting the API imports.** A module
