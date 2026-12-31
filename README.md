@@ -64,6 +64,7 @@ POST /uploads a file as the body, to ask about it alone until 00:00 UTC
 201           {"upload_id": "...", "passages": 12, "deleted_at": "..."}
 GET  /health  200, calls no provider
 GET  /corpus  what the index holds, by library; no key, kept for 10 minutes
+GET  /allowance  whether the free allowance is spent and when it renews; no key
 GET  /        a page to ask from a browser
 ```
 

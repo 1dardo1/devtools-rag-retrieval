@@ -17,6 +17,8 @@ main { flex: 1; padding: 1rem 0; }
 .question { width: fit-content; max-width: 85%; margin: 1.5rem 0 1rem auto;
   padding: .6rem .9rem; border-radius: 1rem 1rem .25rem 1rem; background: var(--accent);
   color: #fff; white-space: pre-wrap; overflow-wrap: anywhere; scroll-margin-top: 1rem; }
+.spent { margin: .75rem 0 0; padding: .6rem .9rem; border: 1px solid #d97706;
+  border-radius: .75rem; background: #d9770622; }
 .status { opacity: .75; }
 .status.error { color: #dc2626; opacity: 1; }
 .answer p { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -73,6 +75,7 @@ button.link { background: none; color: inherit; text-decoration: underline;
   <p class="note">Questions about the FastAPI, Pydantic, uv, Redis and pytest
   documentation that was loaded. Each question is answered on its own. Answers can
   be wrong: check the sources.</p>
+  <p id="spent" class="spent" role="status" hidden></p>
   <details id="corpus" hidden>
     <summary id="corpus-total"></summary>
     <ul id="corpus-list" class="pages"></ul>
@@ -372,6 +375,7 @@ async function upload(event) {
     if (key) headers["X-API-Key"] = key;
     const response = await fetch("/uploads", { method: "POST", headers, body: file });
     const body = await response.json().catch(() => ({}));
+    noticeSpent(response, body);
     if (response.status === 401) back(refuseKey(key, "Upload"));
     else if (response.status === 404 && !body.code) {
       say("This service does not take documents.", true);
@@ -431,6 +435,7 @@ async function ask(event) {
     });
     const body = await response.json().catch(() => ({}));
     clearTimeout(slow);
+    noticeSpent(response, body);
     if (response.status === 401) {
       fail(refuseKey(key, "Ask"));
     } else if (body.code === "upload_not_found") {
@@ -440,6 +445,7 @@ async function ask(event) {
       fail(body.detail || "The service could not answer. Try again later.");
     } else {
       acceptKey(key);
+      showSpent(null);
       const answer = element("div", "");
       answer.className = "answer";
       showAnswer(answer, body.answer);
@@ -495,6 +501,31 @@ function takeInvite() {
   showKey(Boolean(read() || invited));
 }
 
+// The free allowance every visitor shares. The provider says when it renews, but it
+// has been seen to take longer.
+function showSpent(renewsAt) {
+  byId("spent").hidden = !renewsAt;
+  if (!renewsAt) return;
+  const time = renewsAt.toLocaleString("en-GB",
+    { weekday: "long", hour: "2-digit", minute: "2-digit" });
+  byId("spent").textContent = "Today's free AI allowance is used up, so questions " +
+    `cannot be answered now. It should renew on ${time}, your time (00:00 UTC). ` +
+    "It may take a few hours more.";
+}
+
+// A refusal for a spent allowance says in how many seconds it renews.
+function noticeSpent(response, body) {
+  if (body.code !== "allowance_spent") return;
+  showSpent(new Date(Date.now() + 1000 * Number(response.headers.get("Retry-After"))));
+}
+
+async function showAllowance() {
+  const response = await fetch("/allowance");
+  if (!response.ok) return;
+  const { spent, renews_at: renewsAt } = await response.json();
+  showSpent(spent ? new Date(renewsAt) : null);
+}
+
 // What the index really holds. Without it the page still works.
 async function showCorpus() {
   const response = await fetch("/corpus");
@@ -517,6 +548,7 @@ async function showCorpus() {
 
 try { askAbout(JSON.parse(sessionStorage.getItem("rag-upload"))); } catch { askAbout(null); }
 showCorpus().catch(() => {});
+showAllowance().catch(() => {});
 addEventListener("hashchange", takeInvite);
 showKey(Boolean(read()));
 takeInvite();

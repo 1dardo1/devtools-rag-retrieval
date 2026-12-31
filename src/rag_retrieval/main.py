@@ -122,6 +122,7 @@ def _build() -> FastAPI:
         describe_corpus=DescribeCorpus(store),
         # Without a key anyone could spend the allowance on documents (ADR 0017).
         uploads=None if api_key is None else _uploads(embeddings, llm),
+        probe_allowance=lambda: embeddings.embed_question("ping"),
     )
 
 
