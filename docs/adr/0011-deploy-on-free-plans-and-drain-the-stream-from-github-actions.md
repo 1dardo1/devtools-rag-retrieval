@@ -43,10 +43,11 @@ minutes (`docs/proposals/automatic-indexing.md`).
 
 - **Query API:** a Render free web service.
 - **Consumer:** a GitHub Actions workflow, `consumer.yml`, that runs it with
-  `--once`, drains the stream and exits. For now it runs only by hand, from `main`
+  `--once`, drains the stream and exits. It runs from `main`
   only, in the environment `consumer`, and never two at once: the consumer's name
-  is fixed (ADR 0010). **Approved and not built yet:** the Cloudflare Worker that starts
-  ingestion's relay (ingestion ADR 0027) will also start this one, at minutes 16 and 46.
+  is fixed (ADR 0010). The Cloudflare Worker that starts ingestion's
+  relay (ingestion ADR 0027) starts this one too, at minutes 16 and 46, since 2026-12-31.
+  It can still be started by hand.
 - **Errors:** Sentry's free Developer plan, with `send_default_pii` off.
 - **LLM traces:** Langfuse Cloud's Hobby plan. `docs/ARCHITECTURE.md` Phase 11
   names LangSmith or Phoenix. This record differs from it, and the file, identical
@@ -64,9 +65,9 @@ runners are not for activity unrelated to the project's production, testing,
 deployment or publication, nor to offer a service. Reading that draining our own
 queue is allowed is an interpretation, and GitHub could stop the job.
 
-**Negative: nothing is indexed until a person starts a run**, until the Worker does.
-After that, the Worker's token will be able to start and cancel any workflow of this
-repository, `Evaluate` included, which spends the allowance.
+**Negative: the Worker's token can start and cancel any workflow of this repository**,
+`Evaluate` included, which spends the allowance. And if Cloudflare stops, nothing is
+indexed until a person starts a run; ingestion's daily watchdog says so.
 
 **Negative: every document on the stream is embedded, including any uploaded to
 ingestion before it asked for a write key**, and the free allowance is what that
